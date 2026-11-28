@@ -130,7 +130,9 @@
       $('scan-start-title').textContent = title;
       $('scan-start-subtitle').textContent = subtitle;
     }
-    $('choose-sheet').hidden = !libraryConnected && !rememberedSheet;
+    for (const id of ['new-library', 'choose-sheet', 'expire-session']) {
+      $(id).disabled = !libraryConnected;
+    }
     $('disconnect').disabled = !libraryConnected && !rememberedSheet;
   }
   function readRememberedSheetName(id) {
@@ -169,7 +171,7 @@
     for (const id of ['view-switcher', 'catalog-content']) {
       $(id).hidden = !connected;
     }
-    for (const id of ['duplicates-toggle', 'export-csv', 'expire-session']) {
+    for (const id of ['duplicates-toggle', 'export-csv']) {
       $(id).disabled = !connected;
     }
     for (const input of searchInputs) input.disabled = !connected;
@@ -182,8 +184,7 @@
     if (!connected) {
       $('import-open').disabled = true;
       $('import-open').classList.remove('awaiting-edit-access');
-      $('upgrade-library').disabled = true;
-      updateEditingToolVisibility();
+      updateLibraryTools();
       sort.value = '';
       for (const add of addBookButtons) {
         add.classList.remove('awaiting-edit-access');
@@ -303,7 +304,7 @@
     const name = typeof catalog.title === 'string' ? catalog.title.trim() : '';
     if (sheetId && sheetId === rememberedSheet && name && name !== rememberedSheetName) rememberSheet(sheetId, name);
     try { sessionStorage.setItem(cacheKey, JSON.stringify({ sheetId, title: catalog.title, books, updatedAt, sheetHeaders, headerFrozen })); } catch {}
-    updateEditingToolVisibility();
+    updateLibraryTools();
     updateLibraryCount();
     render();
   }
@@ -332,9 +333,17 @@
       showCatalogUpdated(updatedAt);
     }
   }
-  if (window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches) {
-    enablePullToRefresh();
-  }
+  const standalone = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
+  const userAgent = window.navigator?.userAgent || '';
+  const isIPhone = /iPhone/i.test(userAgent);
+  const isAndroid = /Android/i.test(userAgent);
+  const installGuidance = $('home-screen-install');
+  const iphoneGuidance = $('home-screen-iphone');
+  const androidGuidance = $('home-screen-android');
+  if (installGuidance) installGuidance.hidden = Boolean(standalone) || !(isIPhone || isAndroid);
+  if (iphoneGuidance) iphoneGuidance.hidden = isAndroid;
+  if (androidGuidance) androidGuidance.hidden = isIPhone;
+  if (standalone) enablePullToRefresh();
   function enablePullToRefresh() {
     const page = $('app-page');
     const indicator = $('pull-refresh');
@@ -357,7 +366,7 @@
 
     window.addEventListener('touchstart', event => {
       resetPull();
-      if (!sheetId || busy || refreshing || isCatalogRefreshing() ||
+      if (busy || refreshing || isCatalogRefreshing() ||
           window.scrollY > 0 || event.touches.length !== 1 ||
           event.target.closest?.('dialog, input, textarea, select, [contenteditable], .mode-toggle')) return;
       origin = event.touches[0];
@@ -399,7 +408,7 @@
 
     window.addEventListener('touchend', async event => {
       if (!origin || event.changedTouches[0]?.identifier !== origin.identifier) return;
-      if (distance < refreshThreshold || !sheetId || busy || isCatalogRefreshing()) {
+      if (distance < refreshThreshold || busy || isCatalogRefreshing()) {
         resetPull();
         return;
       }
@@ -409,7 +418,8 @@
       indicator.classList.add('is-refreshing');
       const spinnerExit = indicator.getAnimations?.()[0]?.finished;
       try {
-        await refresh({ finishIndicatorInBackground: true });
+        if (sheetId) await refresh({ finishIndicatorInBackground: true });
+        else window.location.reload();
       } catch (error) {
         if (sheetId) status('Catalog refresh failed: ' + message(error));
       } finally {
@@ -539,9 +549,9 @@
       updateAppButton.disabled = false;
     }
   });
-  function updateEditingToolVisibility() {
+  function updateLibraryTools() {
     $('import-open').hidden = libraryConnected && !showEditingTools;
-    $('upgrade-library').hidden = libraryConnected && (!showEditingTools || !needsUpdate());
+    $('upgrade-library').disabled = !libraryConnected || !canEdit || !needsUpdate();
   }
   async function checkPermission() {
     const currentSheet = sheetId, currentToken = token;
@@ -561,9 +571,8 @@
     updateCheckActions();
     importButton.disabled = true;
     importButton.classList.toggle('awaiting-edit-access', cachedAccess !== false);
-    $('upgrade-library').disabled = true;
     showEditingTools = cachedAccess !== false;
-    updateEditingToolVisibility();
+    updateLibraryTools();
     try {
       const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(currentSheet) + '?fields=capabilities(canEdit)', { headers: { Authorization: 'Bearer ' + currentToken } });
       if (response.status === 401) expireSession(currentToken);
@@ -576,7 +585,7 @@
         try { sessionStorage.setItem(editAccessKey, JSON.stringify({ sheetId: currentSheet, canEdit })); } catch {}
       }
       updateCheckActions();
-      updateEditingToolVisibility();
+      updateLibraryTools();
       render();
     } catch {
       if (sheetId === currentSheet && token === currentToken) status('Could not check editing access. You can still browse and scan.');
@@ -584,7 +593,6 @@
       if (sheetId === currentSheet && token === currentToken) {
         importButton.classList.remove('awaiting-edit-access');
         importButton.disabled = !canEdit;
-        $('upgrade-library').disabled = !canEdit;
         for (const add of addBookButtons) {
           add.classList.remove('awaiting-edit-access');
           add.hidden = !canEdit;
@@ -978,6 +986,18 @@
         }
       }).build().setVisible(true);
   }
+  function loadPicker(session, attempt) {
+    if (pickerReady) {
+      openPicker(session, attempt);
+      return;
+    }
+    gapi.load('picker', {
+      callback: () => { pickerReady = true; openPicker(session, attempt); },
+      onerror: () => { if (attempt === connectionAttempt) connectionStatus('Google Picker could not load. Please try again.'); },
+      timeout: 10000,
+      ontimeout: () => { if (attempt === connectionAttempt) connectionStatus('Google Picker took too long to load. Please try again.'); }
+    });
+  }
   async function createLibrary(name) {
     if (creatingLibrary) return;
     creatingLibrary = true;
@@ -1019,11 +1039,20 @@
   }
   function connect(mode = 'connect', libraryName = '') {
     if (busy) return;
+    if (mode === 'choose') {
+      checkSessionExpiry();
+      if (!libraryConnected || !token) return;
+    }
     const attempt = ++connectionAttempt;
     $('connect-status').hidden = true;
     $('settings-connect-status').hidden = true;
     if (!libraryConnected) $('check-status').textContent = '';
     if (!config.clientId || !config.apiKey || !config.appId) { connectionStatus('Setup needed: add the Google Cloud identifiers to assets/js/config.js. See the setup guide.'); return; }
+    if (mode === 'choose') {
+      if (window.gapi) loadPicker({ token, expiresAt: sessionExpiresAt }, attempt);
+      else connectionStatus('Google Picker is still loading. Please try again.');
+      return;
+    }
     if (!window.google?.accounts?.oauth2 || !window.gapi) { connectionStatus('Google sign-in is still loading. Please try again.'); return; }
     const client = google.accounts.oauth2.initTokenClient({ client_id: config.clientId, scope, callback: async response => {
       if (attempt !== connectionAttempt) return;
@@ -1045,7 +1074,7 @@
         }
         return;
       }
-      if (pickerReady) openPicker(session, attempt); else gapi.load('picker', { callback: () => { pickerReady = true; openPicker(session, attempt); }, onerror: () => connectionStatus('Google Picker could not load. Please try again.'), timeout: 10000, ontimeout: () => connectionStatus('Google Picker took too long to load. Please try again.') });
+      loadPicker(session, attempt);
     }});
     client.requestAccessToken();
   }
@@ -1099,18 +1128,34 @@
   });
   $('signin').addEventListener('click', () => connect());
   $('choose-sheet').addEventListener('click', () => connect('choose'));
-  function requestNewLibrary() {
-    if (creatingLibrary) return;
-    $('new-library-name').value = 'My Library';
-    $('new-library-dialog').showModal();
-    $('new-library-name').focus(); $('new-library-name').select();
+  const newLibraryDialog = $('new-library-dialog');
+  const newLibraryName = $('new-library-name');
+  const visualViewport = window.visualViewport;
+  function positionNewLibraryDialog() {
+    newLibraryDialog.style.setProperty('--new-library-viewport-top', visualViewport.offsetTop + 'px');
+    newLibraryDialog.style.setProperty('--new-library-viewport-height', visualViewport.height + 'px');
   }
-  $('cancel-new-library').addEventListener('click', () => $('new-library-dialog').close());
+  if (visualViewport) {
+    const repositionOpenDialog = () => {
+      if (newLibraryDialog.open) positionNewLibraryDialog();
+    };
+    visualViewport.addEventListener('resize', repositionOpenDialog);
+    visualViewport.addEventListener('scroll', repositionOpenDialog);
+  }
+  function requestNewLibrary() {
+    if (!libraryConnected || creatingLibrary) return;
+    newLibraryName.value = 'My Library';
+    if (visualViewport) positionNewLibraryDialog();
+    newLibraryDialog.showModal();
+    newLibraryName.focus();
+    newLibraryName.select();
+  }
+  $('cancel-new-library').addEventListener('click', () => newLibraryDialog.close());
   $('new-library-form').addEventListener('submit', event => {
     event.preventDefault();
-    const name = $('new-library-name').value.trim();
+    const name = newLibraryName.value.trim();
     if (!name || creatingLibrary) return;
-    $('new-library-dialog').close();
+    newLibraryDialog.close();
     if (token) createLibrary(name).catch(error => connectionStatus(message(error)));
     else connect('create', name);
   });
@@ -1129,7 +1174,7 @@
     clearSession({ removeSavedSession: false, expired: Boolean(rememberedSheet) });
   });
   $('upgrade-library').addEventListener('click', () => {
-    if (!libraryConnected || busy || !libraryWidth || !needsUpdate()) return;
+    if (!libraryConnected || !canEdit || busy || !libraryWidth || !needsUpdate()) return;
     const labels = { publisher: 'Publisher', publication_year: 'Publication year', shelf_location: 'Shelf location', category: 'Category', description: 'Description', series_name: 'Series name', volume_number: 'Volume number', pages: 'Pages', updated_at: 'Updated at' };
     const changes = missingHeaders().map(key => 'Add ' + (labels[key] || key));
     if (!headerFrozen) changes.push('Freeze the header row.');
@@ -1145,7 +1190,7 @@
   });
   $('cancel-upgrade').addEventListener('click', () => $('upgrade-dialog').close());
   $('confirm-upgrade').addEventListener('click', async () => {
-    if (!libraryConnected || busy || !libraryWidth || !needsUpdate()) return;
+    if (!libraryConnected || !canEdit || busy || !libraryWidth || !needsUpdate()) return;
     $('upgrade-dialog').close(); busy = true; $('upgrade-library').disabled = true;
     try {
       status('Checking library columns…');
@@ -1171,7 +1216,7 @@
       if (requests.length) await api(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
       await refresh(); status('Library updated.');
     } catch (error) { status('Library update failed: ' + message(error)); }
-    finally { busy = false; $('upgrade-library').disabled = !canEdit; }
+    finally { busy = false; updateLibraryTools(); }
   });
   let importRows = [], importReading = 0;
   $('import-open').addEventListener('click', () => {

@@ -3,17 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { installTemplates } = require('./helpers/templates.cjs');
+const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, google, gapi, bookRows = [], invalidSheet } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [];
   const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
   let navigatedTo;
   const window = { LIBRARY_CONFIG: {}, innerHeight: 874, location: { href:'https://example.com/annals/?view=library', replace: value => { navigatedTo = value; } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
-  const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; return { ok: status === 200, status, json: async () => url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [headers, ...bookRows] } }; }, console });
+  window.visualViewport = visualViewport;
+  window.navigator.standalone = navigatorStandalone;
+  window.navigator.userAgent = userAgent;
+  const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; return { ok: status === 200, status, json: async () => url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   if (google) {
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
     Object.assign(context, { google, gapi });
@@ -55,24 +58,31 @@ test('both connection buttons remember the last opened Sheet name across visits'
   }
 });
 function googlePickerFixture() {
-  let authorize, pickSheet;
+  let authorize, pickSheet, pickerToken;
+  let authorizationRequests = 0;
   const google = {
-    accounts: { oauth2: { initTokenClient: ({ callback }) => ({ requestAccessToken() { authorize = callback; } }) } },
+    accounts: { oauth2: { initTokenClient: ({ callback }) => ({ requestAccessToken() { authorizationRequests++; authorize = callback; } }) } },
     picker: {
       ViewId: { SPREADSHEETS: 'spreadsheets' }, Action: { PICKED: 'picked' },
       DocsView: class { setOwnedByMe() { return this; } },
       PickerBuilder: class {
         addView() { return this; }
-        setOAuthToken() { return this; }
+        setOAuthToken(token) { this.token = token; return this; }
         setDeveloperKey() { return this; }
         setAppId() { return this; }
         setCallback(callback) { pickSheet = callback; return this; }
-        build() { return { setVisible() {} }; }
+        build() { return { setVisible: visible => { if (visible) pickerToken = this.token; } }; }
       }
     }
   };
   const gapi = { load: (_name, { callback }) => callback() };
-  return { google, gapi, authorize: response => authorize(response), pickSheet: result => pickSheet(result) };
+  return {
+    google, gapi,
+    authorize: response => authorize(response),
+    pickSheet: result => pickSheet(result),
+    authorizationRequests: () => authorizationRequests,
+    pickerToken: () => pickerToken
+  };
 }
 test('a first connection and reconnect open the selected Sheet without an indicator delay', async () => {
   const { google, gapi, authorize, pickSheet } = googlePickerFixture();
@@ -102,36 +112,49 @@ test('Settings switches to a different library only after its Sheet can be loade
   const initialSession = JSON.stringify({ token: 'original-token', expiresAt: Date.now() + 120000 });
   const shared = storage({ [sheetKey]: 'original', [sessionKey]: initialSession });
   const tabStorage = storage();
-  const { google, gapi, authorize, pickSheet } = googlePickerFixture();
+  const { google, gapi, pickSheet, authorizationRequests, pickerToken } = googlePickerFixture();
   const view = await openWindow(shared, 200, false, true, { google, gapi, tabStorage, invalidSheet: 'incompatible' });
   view.handlers['settings-open:click']();
   assert.equal(view.el('choose-sheet').hidden, false);
+  assert.equal(view.el('choose-sheet').disabled, false);
   const originalSnapshot = tabStorage.getItem('annas-annals-catalog-snapshot');
-  const beginChoice = async () => {
+  const beginChoice = () => {
     view.handlers['choose-sheet:click']();
-    await authorize({ access_token: 'new-token', expires_in: 120 });
+    assert.equal(authorizationRequests(), 0);
+    assert.equal(pickerToken(), 'original-token');
     assert.equal(shared.getItem(sessionKey), initialSession);
     assert.equal(tabStorage.getItem('annas-annals-catalog-snapshot'), originalSnapshot);
   };
 
-  await beginChoice();
+  beginChoice();
   await pickSheet({ action: 'cancel' });
   assert.equal(shared.getItem(sheetKey), 'original');
-  await beginChoice();
+  beginChoice();
   await pickSheet({ action: 'picked', docs: [{ id: 'incompatible' }] });
   assert.equal(shared.getItem(sheetKey), 'original');
   assert.equal(shared.getItem(sessionKey), initialSession);
   assert.match(view.el('library-link').href, /spreadsheets\/d\/original\/edit$/);
   assert.equal(view.el('disconnect').disabled, false);
 
-  await beginChoice();
+  beginChoice();
   await pickSheet({ action: 'picked', docs: [{ id: 'replacement' }] });
   assert.equal(shared.getItem(sheetKey), 'replacement');
-  assert.equal(JSON.parse(shared.getItem(sessionKey)).token, 'new-token');
+  assert.equal(shared.getItem(sessionKey), initialSession);
   assert.equal(JSON.parse(tabStorage.getItem('annas-annals-catalog-snapshot')).sheetId, 'replacement');
   assert.match(view.el('library-link').href, /spreadsheets\/d\/replacement\/edit$/);
   assert.equal(view.el('settings-dialog').hidden, false);
-  assert.ok(view.requests.some(({ url, options }) => url.includes('/spreadsheets/replacement/values/') && options.headers.Authorization === 'Bearer new-token'));
+  assert.ok(view.requests.some(({ url, options }) => url.includes('/spreadsheets/replacement/values/') && options.headers.Authorization === 'Bearer original-token'));
+});
+
+test('choosing a different library is unavailable when the session has expired', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'expired-token', expiresAt: Date.now() - 1000 }) });
+  const { google, gapi, authorizationRequests, pickerToken } = googlePickerFixture();
+  const view = await openWindow(shared, 200, false, true, { google, gapi });
+  view.handlers['settings-open:click']();
+  assert.equal(view.el('choose-sheet').disabled, true);
+  view.handlers['choose-sheet:click']();
+  assert.equal(authorizationRequests(), 0);
+  assert.equal(pickerToken(), undefined);
 });
 
 test('restoring a session without a cached catalog opens the Sheet without an indicator delay', async () => {
@@ -157,6 +180,33 @@ test('a fast refresh of a cached catalog keeps its progress indicator visible fo
   assert.match(status.textContent, /^Updated at \d{1,2}:\d{2} [ap]m$/);
   assert.equal(status.classList.contains('is-refreshing'), false);
 });
+test('home screen installation guidance only appears in browser tabs that need to connect', async () => {
+  assert.ok(hasPageElement('#library #connect > #home-screen-install'));
+  const expired = { [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'expired', expiresAt: Date.now() - 1000 }) };
+  for (const session of [{}, expired]) {
+    for (const mode of [{}, { standalone: true }, { navigatorStandalone: true }]) {
+      const view = await openWindow(storage(session), 200, true, true, { userAgent: 'Mozilla/5.0 (iPhone)', ...mode });
+      assert.equal(view.el('connect').hidden, false);
+      assert.equal(view.el('home-screen-install').hidden, Boolean(mode.standalone || mode.navigatorStandalone));
+    }
+  }
+});
+
+test('home screen installation guidance matches the phone in a browser tab', async () => {
+  assert.ok(hasPageElement('#home-screen-install > #home-screen-iphone'));
+  assert.ok(hasPageElement('#home-screen-install > #home-screen-android'));
+  for (const [userAgent, hideIPhone, hideAndroid] of [
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1', false, true],
+    ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36', true, false],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15', false, false]
+  ]) {
+    const view = await openWindow(storage(), 200, true, true, { userAgent });
+    assert.equal(view.el('home-screen-install').hidden, !hideIPhone && !hideAndroid, userAgent);
+    assert.equal(view.el('home-screen-iphone').hidden, hideIPhone, userAgent);
+    assert.equal(view.el('home-screen-android').hidden, hideAndroid, userAgent);
+  }
+});
+
 test('only a standalone pull from the top refreshes the catalog', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const browser = await openWindow(shared, 200, true);
@@ -242,6 +292,26 @@ test('only a standalone pull from the top refreshes the catalog', async () => {
   await new Promise(resolve => setImmediate(resolve));
   assert.match(app.el('status').textContent, /^Updated at \d{1,2}:\d{2} [ap]m$/);
   assert.equal(app.el('status').classList.contains('is-refreshing'), false);
+});
+
+test('a standalone pull reloads the app without requesting Sheets when disconnected', async () => {
+  const expired = { [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'expired', expiresAt: Date.now() - 1000 }) };
+  for (const session of [{}, expired]) {
+    const app = await openWindow(storage(session), 200, true, true, { standalone: true });
+    let reloads = 0;
+    app.window.location.reload = () => { reloads++; };
+    const touch = clientY => ({ identifier: 1, clientX: 100, clientY });
+    async function pull(distance) {
+      app.handlers['window:touchstart']({ target: {}, touches: [touch(100)] });
+      app.handlers['window:touchmove']({ touches: [touch(100 + distance)], cancelable: true, preventDefault() {} });
+      await app.handlers['window:touchend']({ changedTouches: [touch(100 + distance)] });
+    }
+    await pull(120);
+    assert.equal(reloads, 0);
+    await pull(400);
+    assert.equal(reloads, 1);
+    assert.equal(app.requests.length, 0);
+  }
 });
 
 test('the pull threshold requests a single haptic pulse per gesture', async () => {
@@ -356,6 +426,7 @@ test('an expired session is cleared and requires reconnection', async () => {
   assert.equal(view.el('connect-status').hidden, true);
   view.handlers['settings-open:click']();
   assert.equal(view.el('choose-sheet').hidden, false);
+  assert.equal(view.el('choose-sheet').disabled, true);
 });
 
 test('Settings can expire the current Google session without forgetting the Sheet', async () => {
@@ -400,12 +471,16 @@ test('Disconnect can forget the Sheet after Google authorization expires', async
 
   view.handlers['settings-open:click']();
   assert.equal(view.el('disconnect').disabled, false);
+  assert.equal(view.el('new-library').disabled, true);
+  assert.equal(view.el('choose-sheet').disabled, true);
   assert.equal(view.el('expire-session').disabled, true);
   view.handlers['disconnect:click']();
   assert.equal(shared.getItem(sheetKey), null);
   assert.equal(view.el('signin-title').textContent, 'Connect Google Sheet');
   assert.equal(view.el('signin-subtitle').textContent, 'Choose a spreadsheet from Google Drive.');
-  assert.equal(view.el('disconnect').disabled, true);
+  for (const id of ['new-library', 'choose-sheet', 'disconnect', 'expire-session']) {
+    assert.equal(view.el(id).disabled, true, id);
+  }
 });
 
 test('token expiry returns to Library and closes the open editor', async () => {
@@ -544,15 +619,23 @@ test('disconnected navigation defaults to Library with a disabled search', async
   assert.equal(view.el('settings-dialog').hidden, false);
   assert.equal(view.el('settings-library-tools').hidden, false);
   assert.equal(view.el('settings-library-connection').hidden, false);
-  for (const id of ['duplicates-toggle', 'upgrade-library', 'import-open', 'export-csv', 'disconnect']) {
+  for (const id of ['duplicates-toggle', 'upgrade-library', 'import-open', 'export-csv', 'new-library', 'choose-sheet', 'disconnect', 'expire-session']) {
     assert.equal(view.el(id).hidden, false, id);
     assert.equal(view.el(id).disabled, true, id);
   }
   assert.equal(view.el('signin-title').textContent, 'Connect Google Sheet');
-  assert.equal(view.el('choose-sheet').hidden, true);
-  assert.equal(Boolean(view.el('new-library').disabled), false);
+  assert.ok(hasPageElement('#settings-library-connection #choose-sheet[disabled]'));
+  assert.equal(hasPageElement('#choose-sheet[hidden]'), false);
   assert.equal(Boolean(view.el('update-app').disabled), false);
   assert.equal(view.requests.length, 0);
+});
+
+test('Update library remains visible and disabled when the Sheet is already up to date', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const catalogHeaders = ['title', 'author', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
+  const view = await openWindow(shared, 200, false, true, { catalogHeaders });
+  assert.equal(view.el('upgrade-library').hidden, false);
+  assert.equal(view.el('upgrade-library').disabled, true);
 });
 
 test('mobile opens scan view and viewers cannot add books', async () => {
@@ -564,6 +647,8 @@ test('mobile opens scan view and viewers cannot add books', async () => {
   assert.equal(view.el('check-add').hidden, true);
   assert.equal(view.el('import-open').hidden, true);
   assert.equal(view.el('import-open').disabled, true);
+  assert.equal(view.el('upgrade-library').hidden, false);
+  assert.equal(view.el('upgrade-library').disabled, true);
   assert.equal(view.el('scan-search').disabled, false);
   assert.equal(view.el('library-sort').disabled, false);
   assert.equal(Boolean(view.el('scan-start').disabled), false);
@@ -625,7 +710,37 @@ test('the selected main view is restored when the page is reopened', async () =>
   assert.equal(third.el('settings-dialog').hidden, false);
 });
 
+test('the new library dialog tracks the visible viewport while it is open', async () => {
+  const visualViewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0 });
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, true, true, { visualViewport });
+  const dialog = view.el('new-library-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  view.el('new-library-name').focus = () => {};
+  view.el('new-library-name').select = () => {};
+
+  view.handlers['new-library:click']();
+  assert.equal(dialog.style['--new-library-viewport-height'], '844px');
+  visualViewport.height = 480;
+  visualViewport.dispatchEvent(new Event('resize'));
+  assert.equal(dialog.style['--new-library-viewport-height'], '480px');
+  visualViewport.offsetTop = 60;
+  visualViewport.dispatchEvent(new Event('scroll'));
+  assert.equal(dialog.style['--new-library-viewport-top'], '60px');
+
+  view.handlers['cancel-new-library:click']();
+  visualViewport.height = 844;
+  visualViewport.offsetTop = 0;
+  visualViewport.dispatchEvent(new Event('resize'));
+  assert.equal(dialog.style['--new-library-viewport-height'], '480px');
+  view.handlers['new-library:click']();
+  assert.equal(dialog.style['--new-library-viewport-height'], '844px');
+  assert.equal(dialog.style['--new-library-viewport-top'], '0px');
+});
+
 test('update app checks the worker and reloads the same URL without a stale document', async () => {
+  assert.ok(hasPageElement('#header-meta > #app-update-feedback'), 'The page provides the update feedback element in the header');
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared);
   view.handlers['settings-open:click']();

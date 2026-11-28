@@ -18,7 +18,10 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=app-update-header-1" />
+    <link
+      rel="stylesheet"
+      href="assets/css/style.css?v=library-update-button-1"
+    />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -32,7 +35,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=app-update-header-1" defer></script>
+    <script src="assets/js/app.js?v=standalone-refresh-1" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -453,19 +456,26 @@
             <h2 id="app-intro-title">About Anna’s Annals</h2>
             <p>
               Catalog your books in a Google Sheet you control. Scan ISBN
-              barcodes to look up book details, search your collection, check
-              for duplicates, and import or export your catalog as CSV.
+              barcodes, search your collection, check for duplicates, and import
+              or export your catalog as CSV.
+              <a href="privacy.html">How we use Google data</a>
             </p>
-            <p>
-              Connect an existing library spreadsheet or create a new one in
-              your Google account. Anna’s Annals asks for per-file permission so
-              it can read the catalog and save your changes in the spreadsheet
-              you select or create. Your Google sharing settings control who can
-              view or edit your library.
+          </section>
+          <section
+            id="home-screen-install"
+            class="app-intro"
+            aria-labelledby="home-screen-title"
+          >
+            <h2 id="home-screen-title">Add to Home Screen</h2>
+            <p id="home-screen-iphone">
+              On iPhone, open Safari’s Share menu and tap
+              <strong>Add to Home Screen</strong>. Turn on
+              <strong>Open as Web App</strong> if shown, then tap
+              <strong>Add</strong>.
             </p>
-            <p class="hint">
-              Anna’s Annals reads and updates the library spreadsheet you choose
-              or create. <a href="privacy.html">How we use Google data</a>
+            <p id="home-screen-android">
+              On Android, open Chrome’s menu and choose the option to install
+              the app.
             </p>
           </section>
         </section>
@@ -488,18 +498,18 @@
           class="settings-group"
           aria-labelledby="connection-title"
         >
-          <h3 id="connection-title">Library connection</h3>
+          <h3 id="connection-title">Library Connection</h3>
           <div class="settings-action-row">
-            <button type="button" id="new-library" class="secondary">
+            <button type="button" id="new-library" class="secondary" disabled>
               Create New Library
             </button>
-            <button type="button" id="choose-sheet" class="secondary" hidden>
+            <button type="button" id="choose-sheet" class="secondary" disabled>
               Choose Different Library
             </button>
           </div>
           <div class="settings-action-row">
             <button type="button" id="disconnect" class="secondary" disabled>
-              Disconnect Library
+              Disconnect Session
             </button>
             <button
               type="button"
@@ -507,7 +517,7 @@
               class="secondary"
               disabled
             >
-              Expire Google session
+              Expire Session
             </button>
           </div>
           <p id="settings-connect-status" class="hint" role="status" hidden></p>
@@ -537,7 +547,7 @@
             ><button
               type="button"
               id="upgrade-library"
-              class="upgrade-button"
+              class="secondary upgrade-button"
               disabled
             >
               Update library

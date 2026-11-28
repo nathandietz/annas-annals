@@ -350,6 +350,18 @@ dialog::backdrop {
   backdrop-filter: blur(3px);
 }
 
+#new-library-dialog {
+  position: fixed;
+  inset-block: calc(
+      var(--new-library-viewport-top, 0px) +
+        var(--new-library-viewport-height, 100vh) / 2
+    )
+    auto;
+  margin-block: 0;
+  max-height: min(90vh, calc(var(--new-library-viewport-height, 100vh) - 32px));
+  transform: translateY(-50%);
+}
+
 .dialog-header {
   display: flex;
   align-items: center;
@@ -427,13 +439,13 @@ label {
   padding-left: 22px;
 }
 
-button.upgrade-button {
+button.upgrade-button:enabled {
   background: #b9503f;
   border-color: #b9503f;
   color: #fff;
 }
 
-button.upgrade-button:hover {
+button.upgrade-button:enabled:hover {
   background: #9a4032;
   border-color: #9a4032;
   opacity: 1;

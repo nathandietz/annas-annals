@@ -5,6 +5,9 @@ const { Config, Parser } = require('html-validate');
 const page = new Parser(Config.empty().resolve()).parseHtml(
   readFileSync(join(__dirname, '../../index.html'), 'utf8')
 );
+function hasPageElement(selector) {
+  return page.querySelector(selector) !== null;
+}
 
 function matches(node, selector) {
   if (selector.startsWith('.')) return node.classList.contains(selector.slice(1));
@@ -64,4 +67,4 @@ function installTemplates(getElement) {
   }
 }
 
-module.exports = { installTemplates };
+module.exports = { hasPageElement, installTemplates };
