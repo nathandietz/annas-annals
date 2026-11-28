@@ -66,6 +66,7 @@
   let rememberedSheet = '', rememberedSheetName = '';
   let editingBook = null, viewMode = 'card', duplicatesMode = false, sortField = '', sortDirection = 1;
   let connectionAttempt = 0;
+  let reconnectWithAccountChooser = false;
   let sessionExpiresAt, sessionExpiryTimer;
   let sessionExpired = false;
   const expiredSessionMessage = 'Google authorization expired. Reconnect to your library.';
@@ -121,7 +122,7 @@
   function message(error) { return error?.message || 'Something went wrong. Please try again.'; }
   function updateConnect() {
     const title = rememberedSheet ? 'Reconnect to ' + (rememberedSheetName || 'Google Sheet') : 'Connect Google Sheet';
-    const subtitle = sessionExpired ? 'Google authorization expired. Sign in to reopen your Library.'
+    const subtitle = sessionExpired ? 'Google authorization expired.'
       : !rememberedSheet ? 'Choose a spreadsheet from Google Drive.'
       : rememberedSheetName ? 'Sign in to reopen your library.' : 'Sign in to reopen your last library.';
     $('signin-title').textContent = title;
@@ -198,6 +199,7 @@
     setMainView('library');
   }
   function showLibrary() {
+    reconnectWithAccountChooser = false;
     setSessionExpired(false);
     setLibraryConnected(true);
     checkPermission();
@@ -1054,6 +1056,7 @@
       return;
     }
     if (!window.google?.accounts?.oauth2 || !window.gapi) { connectionStatus('Google sign-in is still loading. Please try again.'); return; }
+    const reconnect = Boolean(rememberedSheet) && mode === 'connect';
     const client = google.accounts.oauth2.initTokenClient({ client_id: config.clientId, scope, callback: async response => {
       if (attempt !== connectionAttempt) return;
       if (response.error) { connectionStatus('Google authorization was not completed: ' + response.error); return; }
@@ -1063,20 +1066,25 @@
         try { await createLibrary(libraryName); } catch (error) { connectionStatus(message(error)); }
         return;
       }
-      if (rememberedSheet && mode === 'connect') {
+      if (reconnect) {
         useGoogleSession(session);
         sheetId = rememberedSheet;
         try { await refresh({ minimumIndicatorTime: 0 }); if (attempt === connectionAttempt) showLibrary(); }
         catch (error) {
           if (attempt !== connectionAttempt) return;
           sheetId = '';
-          connectionStatus('Could not open the remembered Sheet: ' + message(error) + ' You can choose a different Sheet.');
+          if (error.status === 403 || error.status === 404) {
+            reconnectWithAccountChooser = true;
+            connectionStatus('Could not open the saved Sheet. Tap Reconnect to choose another Google account.');
+          } else {
+            connectionStatus('Could not open the remembered Sheet: ' + message(error));
+          }
         }
         return;
       }
       loadPicker(session, attempt);
     }});
-    client.requestAccessToken();
+    client.requestAccessToken({ prompt: reconnect && !reconnectWithAccountChooser ? '' : 'select_account' });
   }
   async function restoreSession() {
     if (!rememberedSheet) { showDisconnectedLibrary(); return; }

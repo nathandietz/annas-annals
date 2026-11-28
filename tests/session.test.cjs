@@ -58,10 +58,10 @@ test('both connection buttons remember the last opened Sheet name across visits'
   }
 });
 function googlePickerFixture() {
-  let authorize, pickSheet, pickerToken;
+  let authorize, pickSheet, pickerToken, authorizationPrompt;
   let authorizationRequests = 0;
   const google = {
-    accounts: { oauth2: { initTokenClient: ({ callback }) => ({ requestAccessToken() { authorizationRequests++; authorize = callback; } }) } },
+    accounts: { oauth2: { initTokenClient: ({ callback }) => ({ requestAccessToken(options) { authorizationRequests++; authorize = callback; authorizationPrompt = options?.prompt; } }) } },
     picker: {
       ViewId: { SPREADSHEETS: 'spreadsheets' }, Action: { PICKED: 'picked' },
       DocsView: class { setOwnedByMe() { return this; } },
@@ -81,11 +81,12 @@ function googlePickerFixture() {
     authorize: response => authorize(response),
     pickSheet: result => pickSheet(result),
     authorizationRequests: () => authorizationRequests,
+    authorizationPrompt: () => authorizationPrompt,
     pickerToken: () => pickerToken
   };
 }
 test('a first connection and reconnect open the selected Sheet without an indicator delay', async () => {
-  const { google, gapi, authorize, pickSheet } = googlePickerFixture();
+  const { google, gapi, authorize, pickSheet, authorizationPrompt } = googlePickerFixture();
   for (const remembered of [false, true]) {
     const shared = storage(remembered ? { [sheetKey]: 'sheet' } : {});
     const view = await openWindow(shared, 200, false, true, { google, gapi, refreshDelay() {} });
@@ -95,6 +96,7 @@ test('a first connection and reconnect open the selected Sheet without an indica
     } else {
       view.handlers['signin:click']();
     }
+    assert.equal(authorizationPrompt(), remembered ? '' : 'select_account');
     const connection = authorize({ access_token: 'token', expires_in: 120 });
     if (!remembered) pickSheet({ action: 'picked', docs: [{ id: 'sheet' }] });
     await new Promise(resolve => setImmediate(resolve));
@@ -107,6 +109,19 @@ test('a first connection and reconnect open the selected Sheet without an indica
     }
     await connection;
   }
+});
+test('reconnect offers account selection on retry when the current account cannot open the saved Sheet', async () => {
+  const shared = storage({ [sheetKey]: 'sheet' });
+  const { google, gapi, authorize, authorizationPrompt } = googlePickerFixture();
+  const view = await openWindow(shared, (_url, options) => options.headers.Authorization === 'Bearer wrong-account' ? 403 : 200, false, true, { google, gapi });
+  view.handlers['signin:click']();
+  assert.equal(authorizationPrompt(), '');
+  await authorize({ access_token: 'wrong-account', expires_in: 120 });
+  assert.match(view.el('connect-status').textContent, /choose another Google account/);
+  view.handlers['signin:click']();
+  assert.equal(authorizationPrompt(), 'select_account');
+  await authorize({ access_token: 'right-account', expires_in: 120 });
+  assert.equal(view.el('connect').hidden, true);
 });
 test('Settings switches to a different library only after its Sheet can be loaded', async () => {
   const initialSession = JSON.stringify({ token: 'original-token', expiresAt: Date.now() + 120000 });
@@ -421,7 +436,7 @@ test('an expired session is cleared and requires reconnection', async () => {
   assert.equal(view.el('library').hidden, false);
   assert.equal(view.el('search').disabled, true);
   assert.equal(view.el('signin-title').textContent, 'Reconnect to Google Sheet');
-  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired. Sign in to reopen your Library.');
+  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired.');
   assert.equal(view.el('scan-start-subtitle').textContent, view.el('signin-subtitle').textContent);
   assert.equal(view.el('connect-status').hidden, true);
   view.handlers['settings-open:click']();
@@ -431,7 +446,7 @@ test('an expired session is cleared and requires reconnection', async () => {
 
 test('Settings can expire the current Google session without forgetting the Sheet', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
-  const { google, gapi, authorize } = googlePickerFixture();
+  const { google, gapi, authorize, authorizationPrompt } = googlePickerFixture();
   const view = await openWindow(shared, 200, true, true, { google, gapi });
   view.handlers['settings-open:click']();
   assert.equal(view.el('expire-session').disabled, false);
@@ -440,7 +455,7 @@ test('Settings can expire the current Google session without forgetting the Shee
   assert.equal(shared.getItem(sheetKey), 'sheet');
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('signin-title').textContent, 'Reconnect to My library');
-  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired. Sign in to reopen your Library.');
+  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired.');
   assert.equal(view.el('scan-start-subtitle').textContent, view.el('signin-subtitle').textContent);
   assert.equal(view.el('connect-status').hidden, true);
   assert.equal(view.el('expire-session').disabled, true);
@@ -453,6 +468,7 @@ test('Settings can expire the current Google session without forgetting the Shee
   await authorize({ error: 'access_denied' });
   assert.equal(reloaded.el('signin-subtitle').textContent, view.el('signin-subtitle').textContent);
   reloaded.handlers['signin:click']();
+  assert.equal(authorizationPrompt(), '');
   await authorize({ access_token: 'replacement', expires_in: 120 });
   assert.equal(reloaded.el('connect').hidden, true);
   assert.equal(reloaded.el('expire-session').disabled, false);
@@ -504,7 +520,7 @@ test('token expiry returns to Library and closes the open editor', async () => {
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('header-meta').hidden, true);
   assert.equal(view.el('signin-title').textContent, 'Reconnect to My library');
-  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired. Sign in to reopen your Library.');
+  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired.');
   assert.equal(view.el('scan-start-subtitle').textContent, view.el('signin-subtitle').textContent);
   assert.equal(view.el('connect-status').hidden, true);
   assert.equal(shared.getItem(sheetKey), 'sheet');
@@ -549,7 +565,7 @@ test('a Google authorization rejection while checking Drive permissions returns 
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared, url => url.includes('capabilities(canEdit)') ? 401 : 200);
   assert.equal(view.el('connect').hidden, false);
-  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired. Sign in to reopen your Library.');
+  assert.equal(view.el('signin-subtitle').textContent, 'Google authorization expired.');
   assert.equal(view.el('scan-start-subtitle').textContent, view.el('signin-subtitle').textContent);
   assert.equal(view.el('connect-status').hidden, true);
   assert.equal(shared.getItem(sheetKey), 'sheet');
