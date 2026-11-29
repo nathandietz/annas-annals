@@ -520,6 +520,7 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   const result = await scanMatilda(f);
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const contents = descendants(result);
+  assert.equal(result.children[1].textContent, '');
   assert.match(result.children[2].textContent, /ISBN · No exact match/);
   assert.equal(result.children[3].textContent, 'Title & author · Possible match');
   assert.ok(contents.some(child => child.textContent.includes('Owned Publisher') && child.textContent.includes('9780306406157')));
@@ -647,6 +648,20 @@ test('a manual ISBN check replaces a pending result and finds an exact match wit
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(result.children[0].textContent, 'You own this edition');
   assert.equal(result.children[2].textContent, 'Scanned ISBN 9780306406157');
+});
+
+test('an exact match shows one ISBN and keeps the owned book and any recorded shelf', async () => {
+  const f = await fixture({ initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', '', '', '2026-01-01', 'Puffin', '1988', 'Top shelf'] });
+  const result = await scanMatilda(f);
+  const [heading, detail, isbn, , editions] = result.children;
+  const owned = editions.firstElementChild;
+  assert.equal(heading.textContent, 'You own this edition');
+  assert.equal(detail.textContent, '');
+  assert.equal(isbn.textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(owned.querySelector('h3').hidden, true);
+  assert.equal(owned.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
+  assert.equal(owned.querySelector('strong').textContent, 'Matilda');
+  assert.equal(owned.querySelector('.owned-shelf').textContent, 'Top shelf');
 });
 
 test('direct save uses Google Books and fills missing fields from Open Library', async () => {

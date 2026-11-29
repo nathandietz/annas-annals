@@ -726,10 +726,13 @@
     });
   }
   let editorGeneration = 0;
-  function showOwnedEditions(result, matchingBooks) {
+  function showOwnedEditions(result, matchingBooks, { exact = false } = {}) {
     if (!matchingBooks.length) return;
     const editions = cloneTemplate('owned-editions').firstElementChild;
-    editions.querySelector('h3').textContent = matchingBooks.length === 1 ? 'Edition you own' : 'Editions you own';
+    const heading = editions.querySelector('h3');
+    heading.textContent = matchingBooks.length === 1 ? 'Edition you own' : 'Editions you own';
+    heading.hidden = exact;
+    if (exact) editions.classList.add('exact-match');
     for (const book of matchingBooks) {
       const edition = cloneTemplate('owned-edition').firstElementChild;
       const link = edition.querySelector('.owned-book');
@@ -740,9 +743,11 @@
       author.textContent = book.author;
       author.hidden = !book.author;
       const metadata = link.querySelector('[data-book="edition"]');
-      metadata.textContent = [book.publisher, book.publication_year, book.isbn && 'ISBN ' + book.isbn].filter(Boolean).join(' · ');
+      metadata.textContent = [book.publisher, book.publication_year, !exact && book.isbn && 'ISBN ' + book.isbn].filter(Boolean).join(' · ');
       metadata.hidden = !metadata.textContent;
-      edition.querySelector('.owned-shelf').textContent = book.shelf_location.trim() || 'Shelf location not recorded';
+      const shelf = edition.querySelector('.owned-shelf');
+      shelf.textContent = book.shelf_location.trim();
+      shelf.hidden = !shelf.textContent;
       editions.append(edition);
     }
     result.append(editions);
@@ -769,12 +774,12 @@
     }
     function showExact(matches) {
       heading.textContent = 'You own this edition';
-      detail.textContent = 'The ISBN matches an edition in your library.';
+      detail.textContent = '';
       isbnCheck.textContent = 'Scanned ISBN ' + isbn;
       isbnCheck.hidden = false;
       titleCheck.hidden = true;
       editions.replaceChildren();
-      showOwnedEditions(editions, matches);
+      showOwnedEditions(editions, matches, { exact: true });
       reveal(heading.textContent);
     }
     if (!isbn) {
@@ -824,7 +829,7 @@
         none: 'Title & author · No match',
         unknown: 'Title & author · Couldn’t check'
       }[match.kind];
-      detail.textContent = hasTitle
+      detail.textContent = match.kind === 'possible' ? '' : hasTitle
         ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
         : 'Couldn’t find book details. Use + to add it manually.';
       if (shownKind !== match.kind) {
@@ -836,7 +841,7 @@
       if (!saving) add.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
       add.hidden = !hasTitle;
       updateCheckActions();
-      reveal(isbnCheck.textContent + '. ' + titleCheck.textContent + '. ' + detail.textContent);
+      reveal([isbnCheck.textContent, titleCheck.textContent, detail.textContent].filter(Boolean).join('. '));
     }
 
     add.addEventListener('click', async () => {

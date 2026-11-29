@@ -18,10 +18,6 @@
   --book-row-cover-width: 43px;
   --book-row-padding: 12px;
   --book-row-divider: 1px;
-  --default-book-row-height: calc(
-    var(--book-row-cover-width) * 1.5 + var(--book-row-padding) * 2 +
-      var(--book-row-divider)
-  );
 }
 
 * {
@@ -1611,13 +1607,12 @@ button.check-primary {
   border-radius: 13px;
 }
 
-#scan-view:not(:has(#check-result:not([hidden])))
-  #scan-start:not(.connect-button) {
-  min-height: 100px;
+#scan-start,
+#signin {
+  min-height: 75px;
 }
 
 button.check-primary.connect-button {
-  min-height: var(--default-book-row-height);
   flex-direction: column;
   gap: 4px;
   overflow-wrap: anywhere;
@@ -1695,6 +1690,12 @@ button.check-primary.connect-button {
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--separator);
+}
+
+.owned-editions.exact-match {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .owned-editions h3 {
