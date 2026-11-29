@@ -1496,23 +1496,12 @@ button.quiet-button {
 }
 
 #check-stage {
-  display: grid;
-  margin-top: 12px;
-}
-
-.check-search-results,
-.check-preview-slot {
-  grid-area: 1 / 1;
-  min-width: 0;
-  align-self: start;
-}
-
-.check-preview-slot {
-  pointer-events: none;
-}
-
-.check-preview-frame {
   position: relative;
+  margin-top: 18px;
+}
+
+#scan-view:has(#check-isbn-form:not([hidden])) #check-stage {
+  display: none;
 }
 
 .scanner-mark {
@@ -1525,27 +1514,6 @@ button.quiet-button {
 .scanner-mark svg {
   width: 80%;
   height: 80%;
-}
-
-#scan-view:not(:has(#check-result:not([hidden]))):has(
-    #scan-books:not([hidden]),
-    #check-isbn-form:not([hidden])
-  )
-  .check-preview-slot:not(:has(#check-camera:not([hidden]))) {
-  display: none;
-}
-
-#check-stage:has(#check-camera:not([hidden])) .check-search-results,
-#scan-view:has(#check-result:not([hidden])) .check-search-results {
-  display: none;
-}
-
-#check-search {
-  margin-top: 18px;
-}
-
-#scan-count {
-  margin: 14px 0 5px;
 }
 
 #scan-controls {
@@ -1711,8 +1679,7 @@ button.check-primary.connect-button {
   padding-top: 12px;
 }
 
-button.owned-book,
-button.scan-book {
+button.owned-book {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1725,22 +1692,18 @@ button.scan-book {
 }
 
 .owned-book strong,
-.owned-book small,
-.scan-book strong,
-.scan-book-label {
+.owned-book small {
   display: block;
 }
 
-.owned-book small,
-.scan-book-label {
+.owned-book small {
   color: var(--muted);
   margin-top: 4px;
   font-size: 13px;
   font-weight: 450;
 }
 
-.owned-book::after,
-.scan-book::after {
+.owned-book::after {
   content: "›";
   margin-left: auto;
   color: var(--muted);
@@ -1757,24 +1720,6 @@ button.scan-book {
 
 .check-result-actions:has(button:not([hidden])) {
   margin-top: 12px;
-}
-
-.scan-books {
-  margin-top: 6px;
-}
-
-button.scan-book {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--separator);
-}
-
-.scan-book-label {
-  margin: 0;
-}
-
-.scan-book-label > strong {
-  color: var(--ink);
-  font-size: 16px;
 }
 
 /* Library controls */
@@ -2070,21 +2015,10 @@ button.scan-book {
     padding-bottom: 13px;
   }
 
-  #check-search {
+  #check-stage {
     margin-top: calc(
       var(--mobile-library-title-gap) + var(--mobile-library-toolbar-top)
     );
-  }
-
-  #check-stage {
-    margin-top: calc(var(--mobile-library-toolbar-bottom) + 16px);
-  }
-
-  #scan-view:has(#scan-books:not([hidden]), #check-isbn-form:not([hidden])):not(
-      :has(#check-camera:not([hidden]), #check-result:not([hidden]))
-    )
-    #check-stage {
-    margin-top: 12px;
   }
 
   .toolbar {

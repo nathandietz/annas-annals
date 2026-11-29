@@ -2,26 +2,17 @@
 (() => {
   const $ = id => document.getElementById(id);
   const cloneTemplate = name => $(name + '-template').content.cloneNode(true);
-  const searchBars = [
-    ['library-search', 'search', 'add', 'library-search-clear'],
-    ['check-search', 'scan-search', 'check-add', 'check-search-clear']
-  ];
-  for (const [container, inputId, buttonId, clearId] of searchBars) {
-    const controls = cloneTemplate('catalog-search');
-    controls.querySelector('input').id = inputId;
-    controls.querySelector('.catalog-add').id = buttonId;
-    controls.querySelector('.search-clear').id = clearId;
-    $(container).append(controls);
-  }
-  const searchInputs = searchBars.map(([, inputId]) => $(inputId));
-  const addBookButtons = searchBars.map(([, , buttonId]) => $(buttonId));
-  const clearSearchButtons = searchBars.map(([, , , clearId]) => $(clearId));
+  const searchControls = cloneTemplate('catalog-search');
+  searchControls.querySelector('input').id = 'search';
+  searchControls.querySelector('.catalog-add').id = 'add';
+  searchControls.querySelector('.search-clear').id = 'library-search-clear';
+  $('library-search').append(searchControls);
+  const addBookButton = $('add');
   let lastLibrarySearch = '';
   function setSearchText(value) {
-    for (const input of searchInputs) {
-      if (input.value !== value) input.value = value;
-    }
-    for (const button of clearSearchButtons) button.hidden = !value;
+    const input = $('search');
+    if (input.value !== value) input.value = value;
+    $('library-search-clear').hidden = !value;
   }
   const config = window.LIBRARY_CONFIG;
   const appName = 'Anna’s Annals';
@@ -175,7 +166,7 @@
     for (const id of ['duplicates-toggle', 'export-csv']) {
       $(id).disabled = !connected;
     }
-    for (const input of searchInputs) input.disabled = !connected;
+    $('search').disabled = !connected;
     const sort = $('library-sort');
     sort.disabled = !connected;
     for (const id of ['check-isbn-open', 'check-isbn', 'check-photo-open', 'check-photo']) {
@@ -187,11 +178,9 @@
       $('import-open').classList.remove('awaiting-edit-access');
       updateLibraryTools();
       sort.value = '';
-      for (const add of addBookButtons) {
-        add.classList.remove('awaiting-edit-access');
-        add.hidden = false;
-        add.disabled = true;
-      }
+      addBookButton.classList.remove('awaiting-edit-access');
+      addBookButton.hidden = false;
+      addBookButton.disabled = true;
     }
   }
   function showDisconnectedLibrary() {
@@ -526,7 +515,6 @@
     const empty = $('library-empty');
     empty.hidden = filtered.length > 0;
     empty.textContent = query ? 'No books match your search. Try a different title, author, or keyword.' : duplicatesMode ? 'No duplicates found.' : 'Your library is empty.';
-    renderScanBooks();
   }
 
   $('show-fallback-covers').addEventListener('change', () => {
@@ -565,11 +553,9 @@
     } catch {}
     // Keep the saved layout while Drive verifies editing access for this session.
     canEdit = false;
-    for (const add of addBookButtons) {
-      add.disabled = true;
-      add.hidden = cachedAccess === false;
-      add.classList.toggle('awaiting-edit-access', cachedAccess === undefined);
-    }
+    addBookButton.disabled = true;
+    addBookButton.hidden = cachedAccess === false;
+    addBookButton.classList.toggle('awaiting-edit-access', cachedAccess === undefined);
     updateCheckActions();
     importButton.disabled = true;
     importButton.classList.toggle('awaiting-edit-access', cachedAccess !== false);
@@ -595,11 +581,9 @@
       if (sheetId === currentSheet && token === currentToken) {
         importButton.classList.remove('awaiting-edit-access');
         importButton.disabled = !canEdit;
-        for (const add of addBookButtons) {
-          add.classList.remove('awaiting-edit-access');
-          add.hidden = !canEdit;
-          add.disabled = !canEdit;
-        }
+        addBookButton.classList.remove('awaiting-edit-access');
+        addBookButton.hidden = !canEdit;
+        addBookButton.disabled = !canEdit;
       }
     }
   }
@@ -624,29 +608,7 @@
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
-  function renderScanBooks() {
-    const container = $('scan-books'); container.replaceChildren();
-    const query = $('scan-search').value.trim().toLocaleLowerCase();
-    container.hidden = !query;
-    $('scan-count').hidden = !query;
-    if (!query) {
-      $('scan-count').textContent = '';
-      return;
-    }
-    const filtered = books.filter(catalogSearch(query));
-    $('scan-count').textContent = filtered.length
-      ? filtered.length + (filtered.length === 1 ? ' book found' : ' books found')
-      : 'No books match your search. Try a different title or author.';
-    for (const book of filtered) {
-      const button = cloneTemplate('scan-book').firstElementChild;
-      button.querySelector('.book-cover').hidden = !showFallbackCovers;
-      button.querySelector('strong').textContent = book.title;
-      button.querySelector('[data-book="author"]').textContent = book.author || 'Unknown author';
-      button.addEventListener('click', () => showDetails(book));
-      container.append(button);
-    }
-  }
-  let scanSearchTimer, cameraOpen = false, cameraFrozen = false, resultAdd;
+  let cameraOpen = false, cameraFrozen = false, resultAdd;
   function showCheckResult(show) {
     const result = $('check-result');
     result.hidden = !show;
@@ -665,12 +627,10 @@
   }
   function resetOwnershipCheck() {
     checkSequence++;
-    clearTimeout(scanSearchTimer);
     setCameraOpen(false);
     showCheckResult(false);
     showIsbnForm(false);
     $('check-photo-status').textContent = '';
-    renderScanBooks();
   }
   function returnToCheck() {
     setSearchText('');
@@ -679,7 +639,6 @@
     window.scrollTo?.(0, 0);
   }
   $('check-isbn-open').addEventListener('click', async () => {
-    clearTimeout(scanSearchTimer);
     const sequence = await closeCheckScanner();
     if (sequence === checkSequence && mainView === 'scan') {
       showCheckResult(false);
@@ -698,33 +657,17 @@
       $('check-isbn').focus();
       return;
     }
-    clearTimeout(scanSearchTimer);
     checkIsbn(isbn);
   });
-  function updateSearch(inputId, value) {
-    setSearchText(value);
-    if (inputId === 'search') { render(); return; }
-    const sequence = ++checkSequence;
-    clearTimeout(scanSearchTimer);
-    if (cameraOpen || cameraFrozen) {
-      setCameraOpen(false);
-      checkScanner.stop().catch(() => {});
-    }
-    showCheckResult(false);
-    renderScanBooks();
-    const query = value.trim();
-    if (normalizeIsbn(query)) scanSearchTimer = setTimeout(() => {
-      if (sequence === checkSequence && mainView === 'scan') checkIsbn(query);
-    }, 400);
-  }
-  for (const [, inputId, , clearId] of searchBars) {
-    const input = $(inputId);
-    input.addEventListener('input', () => updateSearch(inputId, input.value));
-    $(clearId).addEventListener('click', () => {
-      updateSearch(inputId, '');
-      input.focus?.();
-    });
-  }
+  $('search').addEventListener('input', () => {
+    setSearchText($('search').value);
+    render();
+  });
+  $('library-search-clear').addEventListener('click', () => {
+    setSearchText('');
+    render();
+    $('search').focus?.();
+  });
   let editorGeneration = 0;
   function showOwnedEditions(result, matchingBooks, { exact = false } = {}) {
     if (!matchingBooks.length) return;
@@ -768,7 +711,7 @@
     function reveal(announcement) {
       const firstResult = result.hidden;
       showCheckResult(true);
-      if (firstResult) heading.focus?.();
+      if (firstResult && !cameraFrozen) heading.focus?.({ preventScroll: true });
       const liveStatus = $('check-announcement');
       if (liveStatus.textContent !== announcement) liveStatus.textContent = announcement;
     }
@@ -831,7 +774,7 @@
       }[match.kind];
       detail.textContent = match.kind === 'possible' ? '' : hasTitle
         ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
-        : 'Couldn’t find book details. Use + to add it manually.';
+        : 'Couldn’t find book details. Use + in Library to add it manually.';
       if (shownKind !== match.kind) {
         editions.replaceChildren();
         showOwnedEditions(editions, match.books);
@@ -884,7 +827,7 @@
           add.hidden = true;
           resultAdd = undefined;
           updateCheckActions();
-          if (moveFocus) $('scan-start').focus?.();
+          if (moveFocus) $('scan-start').focus?.({ preventScroll: true });
         }
         try { await refresh({ minimumIndicatorTime: 0 }); }
         catch (error) { status('Could not refresh the library: ' + message(error)); }
@@ -922,7 +865,6 @@
     button.classList.toggle('connect-button', !libraryConnected);
     $('scan-start-subtitle').hidden = libraryConnected;
     const hasResult = !$('check-result').hidden;
-    button.classList.toggle('secondary', hasResult && Boolean(resultAdd) && canEdit);
     if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan another' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
@@ -946,17 +888,12 @@
   async function startCheckScanner() {
     if (!libraryConnected) return;
     const scanId = ++checkSequence;
-    clearTimeout(scanSearchTimer);
-    if (cameraFrozen || !$('check-result').hidden) {
-      setSearchText('');
-      $('check-isbn').value = '';
-      renderScanBooks();
-    }
+    if (cameraFrozen || !$('check-result').hidden) $('check-isbn').value = '';
     showIsbnForm(false);
     showCheckResult(false);
     $('check-photo-status').textContent = '';
     setCameraOpen(true); $('check-preview').classList.add('loading');
-    $('scan-start').focus?.();
+    $('scan-start').focus?.({ preventScroll: true });
     try {
       await checkScanner.start(value => {
         if (scanId !== checkSequence || $('check-camera').hidden) return;
@@ -990,7 +927,6 @@
     const file = event.target.files?.[0];
     if (!file) return;
     event.target.value = '';
-    clearTimeout(scanSearchTimer);
     const sequence = await closeCheckScanner();
     if (sequence !== checkSequence || mainView !== 'scan') return;
     showCheckResult(false);
@@ -1503,18 +1439,9 @@
     }
     if (!editable) $('book-details-title').focus?.({ preventScroll: true });
   }
-  async function addBook() {
-    if (!canEdit || busy) return;
-    if (mainView === 'scan') {
-      clearTimeout(scanSearchTimer);
-      if (cameraOpen) {
-        const sequence = await closeCheckScanner();
-        if (sequence !== checkSequence || mainView !== 'scan' || !canEdit) return;
-      } else checkScanner.stop({ keepFrame: cameraFrozen }).catch(() => {});
-    }
-    openEditor();
-  }
-  for (const add of addBookButtons) add.addEventListener('click', addBook);
+  addBookButton.addEventListener('click', () => {
+    if (canEdit) openEditor();
+  });
   async function findUnchangedBook(original) {
     const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
     const rows = data.values || [];

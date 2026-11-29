@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=scan-button-size-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=fixed-tabs-1" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -32,7 +32,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=compact-match-1" defer></script>
+    <script src="assets/js/app.js?v=fixed-tabs-1" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -172,17 +172,6 @@
         </div>
       </article>
     </template>
-    <template id="scan-book-template">
-      <button class="scan-book quiet-button" type="button">
-        <span class="book-cover" aria-hidden="true">
-          <span class="book-cover-fallback"></span>
-        </span>
-        <span class="scan-book-label">
-          <strong>Book title</strong>
-          <span data-book="author"></span>
-        </span>
-      </button>
-    </template>
     <template id="check-result-template">
       <h3 id="check-result-title" tabindex="-1">ISBN check</h3>
       <p class="check-result-detail"></p>
@@ -312,35 +301,26 @@
       <section id="scan-view" aria-label="Check a book" hidden>
         <div id="check-home">
           <h2 class="page-title">Do I own This?</h2>
-          <div id="check-search" class="catalog-search"></div>
-          <div id="check-stage">
-            <div class="check-search-results">
-              <p id="scan-count" class="hint" role="status" hidden></p>
-              <div id="scan-books" class="scan-books" hidden></div>
+          <div id="check-stage" class="check-preview-frame">
+            <div class="scanner-mark" aria-hidden="true">
+              <!-- EAN-13 modules for Fahrenheit 451, ISBN 9780743247221. -->
+              <svg
+                width="117"
+                height="66"
+                viewBox="0 0 117 66"
+                fill="#fff"
+                aria-hidden="true"
+              >
+                <path
+                  d="M11 15h1v39h-1z M13 15h1v39h-1z M15 15h3v34h-3z M19 15h2v34h-2z M24 15h1v34h-1z M27 15h1v34h-1z M29 15h1v34h-1z M32 15h3v34h-3z M36 15h3v34h-3z M40 15h2v34h-2z M44 15h3v34h-3z M48 15h1v34h-1z M50 15h4v34h-4z M55 15h1v34h-1z M57 15h1v39h-1z M59 15h1v39h-1z M61 15h2v34h-2z M64 15h2v34h-2z M68 15h1v34h-1z M70 15h3v34h-3z M75 15h1v34h-1z M79 15h1v34h-1z M82 15h2v34h-2z M85 15h2v34h-2z M89 15h2v34h-2z M92 15h2v34h-2z M96 15h2v34h-2z M100 15h2v34h-2z M103 15h1v39h-1z M105 15h1v39h-1z"
+                />
+              </svg>
+              <span class="scanner-guide" aria-hidden="true"></span>
             </div>
-            <div class="check-preview-slot">
-              <div class="check-preview-frame">
-                <div class="scanner-mark" aria-hidden="true">
-                  <!-- EAN-13 modules for Fahrenheit 451, ISBN 9780743247221. -->
-                  <svg
-                    width="117"
-                    height="66"
-                    viewBox="0 0 117 66"
-                    fill="#fff"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M11 15h1v39h-1z M13 15h1v39h-1z M15 15h3v34h-3z M19 15h2v34h-2z M24 15h1v34h-1z M27 15h1v34h-1z M29 15h1v34h-1z M32 15h3v34h-3z M36 15h3v34h-3z M40 15h2v34h-2z M44 15h3v34h-3z M48 15h1v34h-1z M50 15h4v34h-4z M55 15h1v34h-1z M57 15h1v39h-1z M59 15h1v39h-1z M61 15h2v34h-2z M64 15h2v34h-2z M68 15h1v34h-1z M70 15h3v34h-3z M75 15h1v34h-1z M79 15h1v34h-1z M82 15h2v34h-2z M85 15h2v34h-2z M89 15h2v34h-2z M92 15h2v34h-2z M96 15h2v34h-2z M100 15h2v34h-2z M103 15h1v39h-1z M105 15h1v39h-1z"
-                    />
-                  </svg>
-                  <span class="scanner-guide" aria-hidden="true"></span>
-                </div>
-                <div id="check-camera" hidden>
-                  <div id="check-preview" class="scanner-preview">
-                    <div id="check-qr-reader"></div>
-                    <span class="scanner-guide" aria-hidden="true"></span>
-                  </div>
-                </div>
+            <div id="check-camera" hidden>
+              <div id="check-preview" class="scanner-preview">
+                <div id="check-qr-reader"></div>
+                <span class="scanner-guide" aria-hidden="true"></span>
               </div>
             </div>
           </div>

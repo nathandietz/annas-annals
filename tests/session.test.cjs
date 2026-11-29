@@ -614,8 +614,9 @@ test('disconnected navigation defaults to Library with a disabled search', async
   assert.equal(view.el('scan-view').hidden, false);
   assert.equal(view.el('check-home').hidden, false);
   assert.equal(view.el('scan-controls').hidden, false);
-  assert.equal(view.el('check-add').hidden, false);
-  for (const id of ['scan-search', 'check-add', 'check-isbn-open', 'check-photo-open']) {
+  assert.equal(hasPageElement('#check-search'), false);
+  assert.equal(hasPageElement('#check-add'), false);
+  for (const id of ['check-isbn-open', 'check-photo-open']) {
     assert.equal(view.el(id).disabled, true, id);
   }
   assert.equal(Boolean(view.el('scan-start').disabled), false);
@@ -661,12 +662,10 @@ test('mobile opens scan view and viewers cannot add books', async () => {
   assert.equal(view.el('scan-view').hidden, false);
   assert.equal(view.el('library').hidden, true);
   assert.equal(view.el('add').hidden, true);
-  assert.equal(view.el('check-add').hidden, true);
   assert.equal(view.el('import-open').hidden, true);
   assert.equal(view.el('import-open').disabled, true);
   assert.equal(view.el('upgrade-library').hidden, false);
   assert.equal(view.el('upgrade-library').disabled, true);
-  assert.equal(view.el('scan-search').disabled, false);
   assert.equal(view.el('library-sort').disabled, false);
   assert.equal(Boolean(view.el('scan-start').disabled), false);
   assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
@@ -820,15 +819,15 @@ test('the scan button opens and closes the camera in the same control', async ()
   assert.match(tips.textContent, /Keep the entire barcode in view/);
 });
 
-test('typing in Check closes the camera and reveals search results', async () => {
+test('entering an ISBN manually closes the camera and opens the ISBN field', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared, 200, true);
   await view.handlers['scan-start:click']();
-  view.el('scan-search').value = 'Water';
-  view.handlers['scan-search:input']();
+  view.el('check-isbn').focus = () => {};
+  await view.handlers['check-isbn-open:click']();
   assert.equal(view.el('check-camera').hidden, true);
   assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
-  assert.equal(view.el('scan-books').hidden, false);
+  assert.equal(view.el('check-isbn-form').hidden, false);
   assert.equal(view.scanners[1].stops, 1);
 });
 
@@ -836,8 +835,21 @@ test('a decoded ISBN shows the result immediately alongside the scanner', async 
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared, 200, true);
   view.el('check-camera').hidden = true;
+  const resultFocus = [];
+  const template = view.el('check-result-template').content;
+  const cloneResult = template.cloneNode;
+  template.cloneNode = () => {
+    const result = cloneResult();
+    result.children[0].focus = options => resultFocus.push(options);
+    return result;
+  };
+  let scanButtonFocus;
+  view.el('scan-start').focus = options => { scanButtonFocus = options; };
   await view.handlers['scan-start:click']();
   view.scanners[1].decoded('9780306406157');
+  assert.deepEqual(resultFocus, []);
+  assert.equal(scanButtonFocus?.preventScroll, true);
+  assert.equal(view.el('check-announcement').textContent, 'You own this edition');
   assert.equal(view.el('check-result').hidden, false);
   assert.equal(view.el('check-result').children[0].textContent, 'You own this edition');
   assert.equal(view.el('check-home').hidden, false);

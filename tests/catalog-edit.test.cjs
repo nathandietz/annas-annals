@@ -9,7 +9,7 @@ const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
 async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, confirmDiscard = () => true } = {}) {
-  let scanTimer, graceTimer, resolveLookup, resolveGoogle;
+  let graceTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
   const handlers = {}, elements = {}, requests = [];
@@ -27,7 +27,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 400) scanTimer = fn; if (delay === 250) graceTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers, row, ...addedRows] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers, row, ...addedRows] } }; }, console });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -36,7 +36,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const edit = card.children.find(child => child.className === 'book-actions').children.find(child => child.className.includes('book-edit'));
   assert.ok(edit);
   edit.onclick({ stopPropagation() {} });
-  return { handlers, form, requests, element, runScanTimer: () => scanTimer(), runGraceTimer: () => graceTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
+  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
 }
 
 test('editing checks the fresh row before writing', async () => {
@@ -449,60 +449,39 @@ test('adding a book clears the scan result and shows the new book first', async 
   assert.equal(title.children[0].textContent, 'New arrival');
 });
 
-test('Check and Library search the same catalog fields and Check can open Add book', async () => {
+test('Library searches shelf locations and opens the manual Add Book sheet', async () => {
   const f = await fixture({
     initialRow: ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', '', '', 'Top shelf']
   });
   f.element('search').value = 'Top shelf';
   f.handlers['search:input']();
   assert.equal(f.element('books').children.length, 1);
-  f.handlers['mode-scan:click']();
-  f.element('scan-search').value = 'Top shelf';
-  f.handlers['scan-search:input']();
-  assert.equal(f.element('scan-books').children.length, 1);
-
-  await f.handlers['check-add:click']();
+  await f.handlers['add:click']();
   assert.equal(f.element('editor').open, true);
   assert.equal(f.element('editor-title').textContent, 'Add a book');
   assert.equal(f.form.elements.title.value, '');
 });
 
-test('Check and Library carry search text between tabs and can clear it from either tab', async () => {
+test('Library keeps its search when switching tabs and can clear it', async () => {
   const f = await fixture();
-  f.element('search').value = 'Original';
+  f.element('search').value = 'Missing book';
   f.handlers['search:input']();
   f.handlers['mode-scan:click']();
-  assert.equal(f.element('scan-search').value, 'Original');
-  assert.equal(f.element('scan-books').children.length, 1);
-  assert.equal(f.element('check-search-clear').hidden, false);
-
-  f.element('scan-search').value = 'Missing book';
-  f.handlers['scan-search:input']();
   f.handlers['mode-library:click']();
   assert.equal(f.element('search').value, 'Missing book');
   assert.equal(f.element('books').children.length, 0);
   f.handlers['library-search-clear:click']();
   assert.equal(f.element('search').value, '');
-  assert.equal(f.element('scan-search').value, '');
   assert.equal(f.element('books').children.length, 1);
   assert.equal(f.element('library-search-clear').hidden, true);
-
-  f.handlers['mode-scan:click']();
-  f.element('scan-search').value = 'Original';
-  f.handlers['scan-search:input']();
-  f.handlers['check-search-clear:click']();
-  assert.equal(f.element('search').value, '');
-  assert.equal(f.element('scan-search').value, '');
-  assert.equal(f.element('scan-books').hidden, true);
-  assert.equal(f.element('check-search-clear').hidden, true);
 });
 
 async function scanMatilda(f) {
   f.element('editor').close();
   f.handlers['mode-scan:click']();
-  f.element('scan-search').value = '9780140328721';
-  f.handlers['scan-search:input']();
-  f.runScanTimer();
+  await f.handlers['check-isbn-open:click']();
+  f.element('check-isbn').value = '9780140328721';
+  f.handlers['check-isbn-form:submit']({ preventDefault() {} });
   await new Promise(resolve => setImmediate(resolve));
   return f.element('check-result');
 }
@@ -576,10 +555,11 @@ test('a lookup with no title shows the manual hint and plus opens the normal she
   const f = await fixture();
   const result = await scanMatilda(f);
   assert.equal(result.children[3].textContent, 'Title & author · Couldn’t check');
-  assert.match(result.children[1].textContent, /Use \+ to add it manually/);
+  assert.match(result.children[1].textContent, /Use \+ in Library to add it manually/);
   assert.equal(resultAddButton(result).hidden, true);
   assert.equal(f.requests.some(request => request.url.includes(':append')), false);
-  await f.handlers['check-add:click']();
+  f.handlers['mode-library:click']();
+  await f.handlers['add:click']();
   assert.equal(f.element('editor').open, true);
   assert.equal(f.element('editor-title').textContent, 'Add a book');
   assert.equal(f.form.elements.isbn.value, '');
@@ -604,22 +584,9 @@ test('a failed direct save leaves the scan result visible and reports the failur
   assert.match(result.children.find(child => child.className === 'check-result-actions').textContent, /Couldn’t confirm the save/);
 });
 
-test('opening and cancelling the manual sheet preserves direct add on the scan result', async () => {
-  const f = await fixture({ googleData: matildaGoogle });
-  const result = await scanMatilda(f);
-  await f.handlers['check-add:click']();
-  assert.equal(f.element('editor').open, true);
-  f.handlers['cancel-edit:click']();
-  await resultAddButton(result).onclick();
-  assert.equal(appendedBook(f)[1], '9780140328721');
-});
-
 test('leaving Check ignores delayed scan metadata', async () => {
   const f = await fixture({ deferLookup: true });
-  f.handlers['mode-scan:click']();
-  f.element('scan-search').value = '9780140328721';
-  f.handlers['scan-search:input']();
-  await f.runScanTimer();
+  await scanMatilda(f);
   f.handlers['mode-library:click']();
   f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
   await new Promise(resolve => setImmediate(resolve));
@@ -630,10 +597,7 @@ test('leaving Check ignores delayed scan metadata', async () => {
 
 test('a manual ISBN check replaces a pending result and finds an exact match without a lookup', async () => {
   const f = await fixture({ deferLookup: true });
-  f.handlers['mode-scan:click']();
-  f.element('scan-search').value = '9780140328721';
-  f.handlers['scan-search:input']();
-  await f.runScanTimer();
+  await scanMatilda(f);
 
   await f.handlers['check-isbn-open:click']();
   f.element('check-isbn').value = '0-306-40615-2';
