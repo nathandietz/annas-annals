@@ -11,6 +11,7 @@
   --ink: #1c1c1e;
   --muted: #50505a;
   --accent: #0062cc;
+  --scanner-yellow: rgb(255 214 10 / 82%);
   --separator: #d1d1d6;
   --page-top-inset: env(safe-area-inset-top, 0px);
   --bottom-nav-gap: max(3px, calc(env(safe-area-inset-bottom) * 0.6));
@@ -1192,8 +1193,8 @@ button.upgrade-button:enabled:hover {
 }
 
 .scanner-preview.recognized .scanner-guide {
-  color: #ffd60a;
-  filter: drop-shadow(0 0 6px #ffd60a);
+  color: var(--scanner-yellow);
+  filter: drop-shadow(0 0 6px rgb(255 214 10 / 45%));
 }
 
 /* Cover Safari's first, briefly mis-sized camera frames. */
@@ -1610,11 +1611,41 @@ button.check-primary.connect-button {
   color: var(--muted);
 }
 
-.scanned-isbn {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 13px;
+#check-preview-isbn {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--scanner-yellow);
+  color: #000;
+  font-size: 18px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+#check-preview-isbn:hover {
+  opacity: 1;
+}
+
+#check-preview-isbn[data-copied]::after {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 78%);
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
+  content: "Copied";
 }
 
 .check-title-status,

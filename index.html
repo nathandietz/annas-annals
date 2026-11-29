@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=fixed-tabs-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=copy-preview-isbn-4" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -32,7 +32,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=scan-match-copy-3" defer></script>
+    <script src="assets/js/app.js?v=copy-preview-isbn-2" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -175,7 +175,6 @@
     <template id="check-result-template">
       <h3 id="check-result-title" tabindex="-1">ISBN check</h3>
       <p class="check-result-detail"></p>
-      <p class="scanned-isbn" hidden></p>
       <p class="check-title-status" hidden></p>
       <div></div>
     </template>
@@ -323,6 +322,12 @@
                 <span class="scanner-guide" aria-hidden="true"></span>
               </div>
             </div>
+            <button
+              id="check-preview-isbn"
+              type="button"
+              title="Copy ISBN"
+              hidden
+            ></button>
           </div>
         </div>
         <p id="check-announcement" class="visually-hidden" role="status"></p>

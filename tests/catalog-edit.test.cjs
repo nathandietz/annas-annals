@@ -8,8 +8,8 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, confirmDiscard = () => true } = {}) {
-  let graceTimer, resolveLookup, resolveGoogle;
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
+  let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
   const handlers = {}, elements = {}, requests = [];
@@ -19,7 +19,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const addedRows = [];
   let row = initialRow || ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', ...(extraData ? ['occupied'] : [])];
   if (reordered) { [headers[0], headers[2]] = [headers[2], headers[0]]; [row[0], row[2]] = [row[2], row[0]]; }
-  function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {} }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
+  function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {} }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, attributes: {}, setAttribute() {}, toggleAttribute(name, enabled) { if (enabled) this.attributes[name] = ''; else this.removeAttribute(name); }, removeAttribute(name) { delete this.attributes[name]; }, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
   const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
   element('editor').style = {};
   element('check-result').hidden = true;
@@ -27,7 +27,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers, row, ...addedRows] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers, row, ...addedRows] } }; }, console });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -36,7 +36,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const edit = card.children.find(child => child.className === 'book-actions').children.find(child => child.className.includes('book-edit'));
   assert.ok(edit);
   edit.onclick({ stopPropagation() {} });
-  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
+  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
 }
 
 test('editing checks the fresh row before writing', async () => {
@@ -501,8 +501,8 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   const contents = descendants(result);
   assert.equal(result.children[0].textContent, 'Possible Match Found');
   assert.equal(result.children[1].textContent, 'Same title and author, different ISBN');
-  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
-  assert.equal(result.children[3].hidden, true);
+  assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
+  assert.equal(result.children[2].hidden, true);
   assert.ok(contents.some(child => child.textContent.includes('Owned Publisher') && child.textContent.includes('9780306406157')));
   assert.ok(contents.some(child => child.textContent === 'Living room · Shelf 2'));
   const add = resultAddButton(result);
@@ -538,10 +538,10 @@ test('fast Google results skip the pending state while Open Library is still loa
   assert.equal(result.hidden, false);
   assert.equal(result.children[0].textContent, 'No Match Found');
   assert.equal(result.children[1].textContent, 'No match by ISBN or by title and author');
-  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
-  assert.equal(result.children[3].classList.contains('is-checking'), false);
+  assert.equal(result.children[2].textContent, 'Matilda · Roald Dahl');
+  assert.equal(result.children[2].classList.contains('is-checking'), false);
   f.runGraceTimer();
-  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
+  assert.equal(result.children[2].textContent, 'Matilda · Roald Dahl');
   f.resolveLookup(dataResponse({}));
 });
 
@@ -551,18 +551,18 @@ test('slow results show the ISBN-only match and spinner after 250 ms', async () 
   assert.equal(result.hidden, true);
   f.runGraceTimer();
   assert.equal(result.hidden, false);
-  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
   assert.equal(result.children[1].textContent, 'No matching ISBN in your library');
   assert.equal(result.children[0].textContent, 'Checking for a Match…');
-  assert.equal(result.children[3].textContent, 'Checking for the same title and author…');
-  assert.equal(result.children[3].classList.contains('is-checking'), true);
+  assert.equal(result.children[2].textContent, 'Checking for the same title and author…');
+  assert.equal(result.children[2].classList.contains('is-checking'), true);
   assert.equal(resultAddButton(result).hidden, true);
   f.resolveGoogle(dataResponse({ items: [{ volumeInfo: matildaGoogle }] }));
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
   assert.equal(result.children[1].textContent, 'No match by ISBN or by title and author');
-  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
-  assert.equal(result.children[3].classList.contains('is-checking'), false);
+  assert.equal(result.children[2].textContent, 'Matilda · Roald Dahl');
+  assert.equal(result.children[2].classList.contains('is-checking'), false);
   assert.equal(resultAddButton(result).hidden, false);
   f.resolveLookup(dataResponse({}));
 });
@@ -572,7 +572,7 @@ test('a lookup with no title shows the manual hint and plus opens the normal she
   const result = await scanMatilda(f);
   assert.equal(result.children[0].textContent, 'No ISBN Match Found');
   assert.equal(result.children[1].textContent, 'No matching ISBN. Couldn’t check title and author');
-  assert.match(result.children[3].textContent, /Use \+ in Library to add it manually/);
+  assert.match(result.children[2].textContent, /Use \+ in Library to add it manually/);
   assert.equal(resultAddButton(result).hidden, true);
   assert.equal(f.requests.some(request => request.url.includes(':append')), false);
   f.handlers['mode-library:click']();
@@ -621,28 +621,63 @@ test('a manual ISBN check replaces a pending result and finds an exact match wit
   f.handlers['check-isbn-form:submit']({ preventDefault() {} });
   const result = f.element('check-result');
   assert.equal(result.children[0].textContent, 'Match Found');
-  assert.equal(result.children[1].textContent, 'Same ISBN in your library (9780306406157)');
+  assert.equal(result.children[1].textContent, 'Same ISBN in your library');
   assert.equal(f.requests.filter(r => r.url.includes('googleapis.com/books/')).length, 1);
   assert.equal(f.requests.filter(r => r.url.includes('openlibrary.org/api/books')).length, 1);
 
   f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(result.children[0].textContent, 'Match Found');
-  assert.equal(result.children[1].textContent, 'Same ISBN in your library (9780306406157)');
+  assert.equal(result.children[1].textContent, 'Same ISBN in your library');
 });
 
 test('an exact match shows one ISBN and keeps the owned book and any recorded shelf', async () => {
   const f = await fixture({ initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', '', '', '2026-01-01', 'Puffin', '1988', 'Top shelf'] });
   const result = await scanMatilda(f);
-  const [heading, detail, isbn, , editions] = result.children;
+  const [heading, detail, , editions] = result.children;
   const owned = editions.firstElementChild;
   assert.equal(heading.textContent, 'Match Found');
-  assert.equal(detail.textContent, 'Same ISBN in your library (9780140328721)');
-  assert.equal(isbn.hidden, true);
+  assert.equal(detail.textContent, 'Same ISBN in your library');
+  assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
+  assert.equal(f.element('check-preview-isbn').hidden, false);
   assert.equal(owned.querySelector('h3').hidden, true);
   assert.equal(owned.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
   assert.equal(owned.querySelector('strong').textContent, 'Matilda');
   assert.equal(owned.querySelector('.owned-shelf').textContent, 'Top shelf');
+});
+
+test('the preview button copies only the ISBN digits and confirms the copy', async () => {
+  const copied = [];
+  const f = await fixture({
+    initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl'],
+    clipboard: { async writeText(text) { copied.push(text); } }
+  });
+  await scanMatilda(f);
+  const button = f.element('check-preview-isbn');
+  assert.equal(button.textContent, 'ISBN-13: 9780140328721');
+  await f.handlers['check-preview-isbn:click']();
+  assert.deepEqual(copied, ['9780140328721']);
+  assert.equal(button.textContent, 'ISBN-13: 9780140328721');
+  assert.equal(f.element('check-announcement').textContent, 'ISBN copied');
+  assert.equal(Object.hasOwn(button.attributes, 'data-copied'), true);
+  f.runCopyFeedbackTimer();
+  assert.equal(Object.hasOwn(button.attributes, 'data-copied'), false);
+  assert.equal(button.textContent, 'ISBN-13: 9780140328721');
+  f.handlers['mode-library:click']();
+  assert.equal(button.hidden, true);
+});
+
+test('a failed clipboard write keeps the ISBN available and reports the failure', async () => {
+  const f = await fixture({
+    initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl'],
+    clipboard: { async writeText() { throw new Error('Clipboard blocked'); } }
+  });
+  await scanMatilda(f);
+  await f.handlers['check-preview-isbn:click']();
+  const button = f.element('check-preview-isbn');
+  assert.equal(button.textContent, 'ISBN-13: 9780140328721');
+  assert.equal(Object.hasOwn(button.attributes, 'data-copied'), false);
+  assert.equal(f.element('check-announcement').textContent, 'Couldn’t copy ISBN');
 });
 
 test('direct save uses Google Books and fills missing fields from Open Library', async () => {

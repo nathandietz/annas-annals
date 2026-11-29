@@ -608,7 +608,24 @@
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
-  let cameraOpen = false, cameraFrozen = false, resultAdd;
+  const previewIsbn = $('check-preview-isbn');
+  let cameraOpen = false, cameraFrozen = false, resultAdd, copyFeedbackTimer;
+  previewIsbn.addEventListener('click', async () => {
+    const isbn = previewIsbn.value;
+    const sequence = checkSequence;
+    if (!isbn || previewIsbn.hidden) return;
+    let copied = true;
+    try {
+      await window.navigator.clipboard.writeText(isbn);
+    } catch {
+      copied = false;
+    }
+    if (sequence !== checkSequence || previewIsbn.hidden) return;
+    $('check-announcement').textContent = copied ? 'ISBN copied' : 'Couldn’t copy ISBN';
+    clearTimeout(copyFeedbackTimer);
+    previewIsbn.toggleAttribute('data-copied', copied);
+    if (copied) copyFeedbackTimer = setTimeout(() => previewIsbn.removeAttribute('data-copied'), 1500);
+  });
   function showCheckResult(show) {
     const result = $('check-result');
     result.hidden = !show;
@@ -616,6 +633,11 @@
       result.replaceChildren();
       resultAdd = undefined;
       $('check-announcement').textContent = '';
+      clearTimeout(copyFeedbackTimer);
+      previewIsbn.removeAttribute('data-copied');
+      previewIsbn.hidden = true;
+      previewIsbn.value = '';
+      previewIsbn.textContent = '';
     }
     updateScanButton();
   }
@@ -701,12 +723,12 @@
     const sequence = ++checkSequence;
     const isbn = normalizeIsbn(value);
     const result = $('check-result');
-    const [heading, detail, isbnCheck, titleCheck, editions] = cloneTemplate('check-result').children;
+    const [heading, detail, titleCheck, editions] = cloneTemplate('check-result').children;
     const isCurrent = () => sequence === checkSequence && mainView === 'scan';
     showCheckResult(false);
     showIsbnForm(false);
     result.setAttribute('aria-labelledby', heading.id);
-    result.append(heading, detail, isbnCheck, titleCheck, editions);
+    result.append(heading, detail, titleCheck, editions);
 
     function reveal(announcement) {
       const firstResult = result.hidden;
@@ -717,8 +739,7 @@
     }
     function showExact(matches) {
       heading.textContent = 'Match Found';
-      detail.textContent = 'Same ISBN in your library (' + isbn + ')';
-      isbnCheck.hidden = true;
+      detail.textContent = 'Same ISBN in your library';
       titleCheck.hidden = true;
       editions.replaceChildren();
       showOwnedEditions(editions, matches, { exact: true });
@@ -730,6 +751,10 @@
       reveal(heading.textContent);
       return;
     }
+    previewIsbn.value = isbn;
+    previewIsbn.textContent = 'ISBN-13: ' + isbn;
+    previewIsbn.setAttribute('aria-label', 'Copy ISBN-13: ' + isbn);
+    previewIsbn.hidden = false;
     const localMatch = matchBook(isbn, null, books);
     if (localMatch.kind === 'exact') {
       showExact(localMatch.books);
@@ -742,15 +767,13 @@
     result.append(actions);
     heading.textContent = 'Checking for a Match…';
     detail.textContent = 'No matching ISBN in your library';
-    isbnCheck.textContent = 'Scanned ISBN ' + isbn;
-    isbnCheck.hidden = false;
     titleCheck.hidden = false;
     let metadata, shownKind, saving = false, finished = false;
     const graceTimer = setTimeout(() => {
       if (!isCurrent()) return;
       titleCheck.textContent = 'Checking for the same title and author…';
       titleCheck.classList.add('is-checking');
-      reveal([detail.textContent, isbnCheck.textContent, titleCheck.textContent].join('. '));
+      reveal([detail.textContent, titleCheck.textContent].join('. '));
     }, 250);
 
     function publish(values) {
@@ -792,7 +815,7 @@
       if (!saving) add.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
       add.hidden = !hasTitle;
       updateCheckActions();
-      reveal([detail.textContent, isbnCheck.textContent, titleCheck.textContent].filter(Boolean).join('. '));
+      reveal([detail.textContent, titleCheck.textContent].filter(Boolean).join('. '));
     }
 
     add.addEventListener('click', async () => {
@@ -826,7 +849,6 @@
           if (isCurrent()) {
             heading.textContent = 'Added to your library';
             detail.textContent = [book.title, book.author].filter(Boolean).join(' · ');
-            isbnCheck.textContent = 'Scanned ISBN ' + isbn;
             titleCheck.hidden = true;
             editions.replaceChildren();
             reveal(heading.textContent);
