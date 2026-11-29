@@ -1,8 +1,12 @@
 function createCameraPreview(readerId) {
-  let frame = null, canvas = null, preview = null;
-  function stop() {
+  let frame = null, canvas = null, preview = null, drawFrame = null;
+  function cancelFrame() {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
+  }
+  function stop() {
+    cancelFrame();
+    drawFrame = null;
     preview?.classList.remove('canvas-ready');
     canvas?.remove(); canvas = null; preview = null;
   }
@@ -17,7 +21,7 @@ function createCameraPreview(readerId) {
     const ctx = canvas.getContext('2d');
     if (!ctx) { canvas = null; preview = null; return; }
     preview.append(canvas);
-    const draw = () => {
+    drawFrame = () => {
       const video = reader.querySelector('video');
       const width = preview.clientWidth, height = preview.clientHeight;
       if (video?.readyState >= 2 && video.videoWidth && video.videoHeight && width && height) {
@@ -30,11 +34,19 @@ function createCameraPreview(readerId) {
           preview.classList.add('canvas-ready');
         } catch { preview.classList.remove('canvas-ready'); }
       }
+    };
+    const draw = () => {
+      drawFrame();
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
   }
-  return { start, stop };
+  function freeze() {
+    if (!drawFrame) start();
+    cancelFrame();
+    drawFrame?.();
+  }
+  return { start, freeze, stop };
 }
 
 /* Keep camera objects outside Alpine's reactive proxies. Serialize camera/file
@@ -58,8 +70,8 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
     return result;
   }
 
-  async function release() {
-    preview.stop();
+  async function release(keepFrame = false) {
+    if (!keepFrame) preview.stop();
     if (!instance) return;
     if (instance.isScanning) await instance.stop();
     instance.clear();
@@ -106,8 +118,8 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
           onDecoded(text);
         };
         if (reuse && instance?.isScanning) {
-          instance.resume();
           preview.start();
+          instance.resume();
           onStatus('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.');
           return;
         }
@@ -133,11 +145,11 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
           await instance.start({ facingMode: 'user' }, { fps: 10 }, success, () => {});
         }
         if (current !== session) { await release(); return; }
-        preview.start();
+        if (!retained) preview.start();
         onStatus('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.');
       }).catch(async error => {
         if (current !== session) return;
-        await enqueue(release);
+        await enqueue(() => release());
         throw new Error(/HTTPS|could not load/.test(error.message || '') ? error.message : cameraError(error));
       });
     },
@@ -157,16 +169,16 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
     hold(duration) {
       cancelHold();
       if (!instance?.isScanning) return;
-      preview.stop();
+      preview.freeze();
       instance.pause(false);
       retained = true;
-      holdTimer = setTimeout(() => { this.stop().catch(() => {}); }, duration);
+      holdTimer = setTimeout(() => { this.stop({ keepFrame: true }).catch(() => {}); }, duration);
     },
 
-    stop() {
+    stop({ keepFrame = false } = {}) {
       cancelHold();
       ++session;
-      return enqueue(release);
+      return enqueue(() => release(keepFrame));
     }
   };
 }

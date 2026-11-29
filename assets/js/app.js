@@ -799,7 +799,7 @@
     }
     add.addEventListener('click', () => {
       if (!canEdit || busy) return;
-      checkScanner.stop().catch(() => {});
+      checkScanner.stop({ keepFrame: true }).catch(() => {});
       openEditor();
       draftGeneration = editorGeneration;
       $('book-form').elements.isbn.value = isbn;
@@ -858,11 +858,12 @@
     if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult ? 'Scan another' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
-  function setCameraOpen(open, standby = false) {
+  function setCameraOpen(open, frozen = false) {
     cameraOpen = open;
-    $('check-camera').hidden = !open && !standby;
-    $('check-camera').classList.toggle('camera-standby', standby);
-    $('check-camera').inert = standby;
+    $('check-camera').hidden = !open && !frozen;
+    $('check-camera').classList.toggle('camera-frozen', frozen);
+    $('check-camera').inert = frozen;
+    $('check-preview').classList.toggle('recognized', frozen);
     $('check-status').textContent = '';
     updateScanButton();
   }
@@ -909,9 +910,11 @@
   document.addEventListener?.('visibilitychange', () => {
     if (!document.hidden) { checkSessionExpiry(); return; }
     if ($('check-camera').hidden) return;
-    if (cameraOpen) checkSequence++;
-    setCameraOpen(false);
-    checkScanner.stop().catch(() => {});
+    if (cameraOpen) {
+      checkSequence++;
+      setCameraOpen(false);
+      checkScanner.stop().catch(() => {});
+    } else checkScanner.stop({ keepFrame: true }).catch(() => {});
   });
   $('check-photo-open').addEventListener('click', () => $('check-photo').click());
   $('check-photo').addEventListener('change', async event => {

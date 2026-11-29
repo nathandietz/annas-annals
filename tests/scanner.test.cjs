@@ -140,19 +140,32 @@ test('insecure pages show HTTPS guidance', async () => {
   assert.equal(f.instances.length, 0);
 });
 
-test('canvas preview crops a portrait camera frame to fill the wide view and stops cleanly', () => {
+test('the cropped camera image stays frozen until the preview restarts', async () => {
   const f = fixture(); const draws = []; const frames = new Map(); let frameId = 0;
   const video = { videoWidth: 720, videoHeight: 1280, readyState: 2 };
   const preview = { clientWidth: 320, clientHeight: 200, classList: { add() {}, remove() {} }, append() {} };
-  const canvas = { className: '', width: 0, height: 0, getContext: () => ({ drawImage: (...args) => draws.push(args) }), remove() {} };
+  const canvas = { className: '', width: 0, height: 0, getContext: () => ({ drawImage: (...args) => draws.push(args) }), remove() { this.removed = true; } };
   f.context.document = { getElementById: () => ({ parentElement: preview, querySelector: () => video }), createElement: () => canvas };
   f.context.requestAnimationFrame = fn => { frames.set(++frameId, fn); return frameId; };
   f.context.cancelAnimationFrame = id => frames.delete(id);
-  const renderer = f.context.createCameraPreview('check-qr-reader');
-  renderer.start();
+  await f.scanner.start(() => f.scanner.hold(30000), () => {});
   const callback = frames.get(1); frames.delete(1); callback();
   assert.equal(draws.length, 1);
   assert.deepEqual(draws[0].slice(1), [0, 415, 720, 450, 0, 0, 720, 450]);
-  renderer.stop();
+  f.instances[0].success('9780306406157');
+  assert.equal(draws.length, 2);
+  assert.equal(frames.size, 0);
+  assert.equal(canvas.removed, undefined);
+
+  const timer = [...f.timers.values()][0];
+  timer.fn();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.instances[0].isScanning, false);
+  assert.equal(canvas.removed, undefined);
+
+  await f.scanner.start(() => {}, () => {});
+  assert.equal(canvas.removed, true);
+  assert.equal(frames.size, 1);
+  await f.scanner.stop();
   assert.equal(frames.size, 0);
 });

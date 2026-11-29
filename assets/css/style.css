@@ -1120,10 +1120,9 @@ button.upgrade-button:enabled:hover {
   inset: 0;
 }
 
-#check-camera.camera-standby {
-  opacity: 0;
-  transform: translateX(-200vw);
-  pointer-events: none;
+#check-camera.camera-frozen:not(:has(.canvas-ready)),
+.camera-frozen #check-qr-reader {
+  visibility: hidden;
 }
 
 /* Camera preview */
@@ -1536,12 +1535,11 @@ button.quiet-button {
     #scan-books:not([hidden]),
     #check-isbn-form:not([hidden])
   )
-  .check-preview-slot:not(:has(#check-camera:not([hidden], .camera-standby))) {
+  .check-preview-slot:not(:has(#check-camera:not([hidden]))) {
   display: none;
 }
 
-#check-stage:has(#check-camera:not([hidden], .camera-standby))
-  .check-search-results,
+#check-stage:has(#check-camera:not([hidden])) .check-search-results,
 #scan-view:has(#check-result:not([hidden])) .check-search-results {
   display: none;
 }
@@ -1875,6 +1873,8 @@ button.scan-book {
   :root {
     --mobile-content-left: max(20px, env(safe-area-inset-left));
     --mobile-content-right: max(20px, env(safe-area-inset-right));
+    --mobile-library-title-gap: 8px;
+    --mobile-library-toolbar-top: 8px;
     --mobile-library-toolbar-bottom: 2px;
     --mobile-library-sort-height: 44px;
   }
@@ -2033,21 +2033,17 @@ button.scan-book {
   }
 
   #check-search {
-    margin-top: 16px;
-  }
-
-  #check-stage {
     margin-top: calc(
-      var(--mobile-library-toolbar-bottom) + var(--mobile-library-sort-height) +
-        var(--book-row-padding)
+      var(--mobile-library-title-gap) + var(--mobile-library-toolbar-top)
     );
   }
 
+  #check-stage {
+    margin-top: calc(var(--mobile-library-toolbar-bottom) + 16px);
+  }
+
   #scan-view:has(#scan-books:not([hidden]), #check-isbn-form:not([hidden])):not(
-      :has(
-        #check-camera:not([hidden], .camera-standby),
-        #check-result:not([hidden])
-      )
+      :has(#check-camera:not([hidden]), #check-result:not([hidden]))
     )
     #check-stage {
     margin-top: 12px;
@@ -2055,7 +2051,12 @@ button.scan-book {
 
   .toolbar {
     position: static;
-    padding: 8px 0 var(--mobile-library-toolbar-bottom);
+    padding: var(--mobile-library-toolbar-top) 0
+      var(--mobile-library-toolbar-bottom);
+  }
+
+  #library-title {
+    margin-bottom: var(--mobile-library-title-gap);
   }
 
   #view-switcher {

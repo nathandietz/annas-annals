@@ -856,10 +856,12 @@ test('a successful scan holds the camera briefly and leaving scan releases it', 
   assert.equal(view.scanners[1].holdDuration, 30000);
   assert.equal(view.scanners[1].stops, 0);
   assert.equal(view.el('check-camera').hidden, false);
-  assert.equal(view.el('check-camera').classList.contains('camera-standby'), true);
+  assert.equal(view.el('check-camera').classList.contains('camera-frozen'), true);
+  assert.equal(view.el('check-preview').classList.contains('recognized'), true);
   assert.equal(view.el('scan-start').attributes['aria-expanded'], 'false');
   await view.handlers['scan-start:click']();
-  assert.equal(view.el('check-camera').classList.contains('camera-standby'), false);
+  assert.equal(view.el('check-camera').classList.contains('camera-frozen'), false);
+  assert.equal(view.el('check-preview').classList.contains('recognized'), false);
   assert.equal(view.el('scan-start').attributes['aria-expanded'], 'true');
   view.handlers['mode-library:click']();
   assert.equal(view.scanners[1].stops, 1);
