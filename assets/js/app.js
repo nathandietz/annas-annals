@@ -716,14 +716,13 @@
       if (liveStatus.textContent !== announcement) liveStatus.textContent = announcement;
     }
     function showExact(matches) {
-      heading.textContent = 'You own this edition';
-      detail.textContent = '';
-      isbnCheck.textContent = 'Scanned ISBN ' + isbn;
-      isbnCheck.hidden = false;
+      heading.textContent = 'Match Found';
+      detail.textContent = 'Same ISBN in your library (' + isbn + ')';
+      isbnCheck.hidden = true;
       titleCheck.hidden = true;
       editions.replaceChildren();
       showOwnedEditions(editions, matches, { exact: true });
-      reveal(heading.textContent);
+      reveal('Match Found. You own this edition.');
     }
     if (!isbn) {
       heading.textContent = 'Invalid ISBN';
@@ -741,16 +740,17 @@
     const add = actions.querySelector('[data-add-edition]');
     const saveStatus = actions.querySelector('.check-save-status');
     result.append(actions);
-    heading.textContent = 'Scan result';
-    isbnCheck.textContent = 'ISBN · No exact match (' + isbn + ')';
+    heading.textContent = 'Checking for a Match…';
+    detail.textContent = 'No matching ISBN in your library';
+    isbnCheck.textContent = 'Scanned ISBN ' + isbn;
     isbnCheck.hidden = false;
     titleCheck.hidden = false;
     let metadata, shownKind, saving = false, finished = false;
     const graceTimer = setTimeout(() => {
       if (!isCurrent()) return;
-      titleCheck.textContent = 'Title & author · Checking…';
+      titleCheck.textContent = 'Checking for the same title and author…';
       titleCheck.classList.add('is-checking');
-      reveal(isbnCheck.textContent + '. ' + titleCheck.textContent);
+      reveal([detail.textContent, isbnCheck.textContent, titleCheck.textContent].join('. '));
     }, 250);
 
     function publish(values) {
@@ -767,14 +767,22 @@
         return;
       }
       const hasTitle = Boolean(metadata?.title?.trim());
-      titleCheck.textContent = {
-        possible: 'Title & author · Possible match',
-        none: 'Title & author · No match',
-        unknown: 'Title & author · Couldn’t check'
+      heading.textContent = {
+        possible: 'Possible Match Found',
+        none: 'No Match Found',
+        unknown: 'No ISBN Match Found'
       }[match.kind];
-      detail.textContent = match.kind === 'possible' ? '' : hasTitle
+      detail.textContent = {
+        possible: match.books.some(book => normalizeIsbn(book.isbn))
+          ? 'Same title and author, different ISBN'
+          : 'Same title and author, no valid ISBN on file',
+        none: 'No match by ISBN or by title and author',
+        unknown: 'No matching ISBN. Couldn’t check title and author'
+      }[match.kind];
+      titleCheck.textContent = match.kind === 'possible' ? '' : hasTitle
         ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
         : 'Couldn’t find book details. Use + in Library to add it manually.';
+      titleCheck.hidden = !titleCheck.textContent;
       if (shownKind !== match.kind) {
         editions.replaceChildren();
         showOwnedEditions(editions, match.books);
@@ -784,7 +792,7 @@
       if (!saving) add.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
       add.hidden = !hasTitle;
       updateCheckActions();
-      reveal([isbnCheck.textContent, titleCheck.textContent, detail.textContent].filter(Boolean).join('. '));
+      reveal([detail.textContent, isbnCheck.textContent, titleCheck.textContent].filter(Boolean).join('. '));
     }
 
     add.addEventListener('click', async () => {
@@ -817,6 +825,7 @@
           finished = true;
           if (isCurrent()) {
             heading.textContent = 'Added to your library';
+            detail.textContent = [book.title, book.author].filter(Boolean).join(' · ');
             isbnCheck.textContent = 'Scanned ISBN ' + isbn;
             titleCheck.hidden = true;
             editions.replaceChildren();
@@ -865,7 +874,7 @@
     button.classList.toggle('connect-button', !libraryConnected);
     $('scan-start-subtitle').hidden = libraryConnected;
     const hasResult = !$('check-result').hidden;
-    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan another' : 'Scan Book';
+    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan Another Book' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
   function setCameraOpen(open, frozen = false) {

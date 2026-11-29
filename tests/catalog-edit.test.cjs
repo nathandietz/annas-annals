@@ -499,9 +499,10 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   const result = await scanMatilda(f);
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const contents = descendants(result);
-  assert.equal(result.children[1].textContent, '');
-  assert.match(result.children[2].textContent, /ISBN · No exact match/);
-  assert.equal(result.children[3].textContent, 'Title & author · Possible match');
+  assert.equal(result.children[0].textContent, 'Possible Match Found');
+  assert.equal(result.children[1].textContent, 'Same title and author, different ISBN');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(result.children[3].hidden, true);
   assert.ok(contents.some(child => child.textContent.includes('Owned Publisher') && child.textContent.includes('9780306406157')));
   assert.ok(contents.some(child => child.textContent === 'Living room · Shelf 2'));
   const add = resultAddButton(result);
@@ -517,18 +518,30 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   assert.equal(row[7], 'New Publisher');
   assert.equal(row[9], '');
   assert.equal(result.children[0].textContent, 'Added to your library');
-  assert.equal(f.element('scan-start-title').textContent, 'Scan another');
+  assert.equal(result.children[1].textContent, 'Original · Author');
+  assert.equal(f.element('scan-start-title').textContent, 'Scan Another Book');
+});
+
+test('a title and author match with no saved ISBN explains the missing ISBN', async () => {
+  const f = await fixture({
+    initialRow: ['id-1', '', 'Matilda', 'Roald Dahl'],
+    googleData: matildaGoogle
+  });
+  const result = await scanMatilda(f);
+  assert.equal(result.children[0].textContent, 'Possible Match Found');
+  assert.equal(result.children[1].textContent, 'Same title and author, no valid ISBN on file');
 });
 
 test('fast Google results skip the pending state while Open Library is still loading', async () => {
   const f = await fixture({ deferLookup: true, googleData: matildaGoogle });
   const result = await scanMatilda(f);
   assert.equal(result.hidden, false);
-  assert.equal(result.children[1].textContent, 'Matilda · Roald Dahl');
-  assert.equal(result.children[3].textContent, 'Title & author · No match');
+  assert.equal(result.children[0].textContent, 'No Match Found');
+  assert.equal(result.children[1].textContent, 'No match by ISBN or by title and author');
+  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
   assert.equal(result.children[3].classList.contains('is-checking'), false);
   f.runGraceTimer();
-  assert.equal(result.children[3].textContent, 'Title & author · No match');
+  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
   f.resolveLookup(dataResponse({}));
 });
 
@@ -538,14 +551,17 @@ test('slow results show the ISBN-only match and spinner after 250 ms', async () 
   assert.equal(result.hidden, true);
   f.runGraceTimer();
   assert.equal(result.hidden, false);
-  assert.match(result.children[2].textContent, /ISBN · No exact match.*9780140328721/);
-  assert.equal(result.children[3].textContent, 'Title & author · Checking…');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(result.children[1].textContent, 'No matching ISBN in your library');
+  assert.equal(result.children[0].textContent, 'Checking for a Match…');
+  assert.equal(result.children[3].textContent, 'Checking for the same title and author…');
   assert.equal(result.children[3].classList.contains('is-checking'), true);
   assert.equal(resultAddButton(result).hidden, true);
   f.resolveGoogle(dataResponse({ items: [{ volumeInfo: matildaGoogle }] }));
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(result.children[2].textContent, /ISBN · No exact match/);
-  assert.equal(result.children[3].textContent, 'Title & author · No match');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(result.children[1].textContent, 'No match by ISBN or by title and author');
+  assert.equal(result.children[3].textContent, 'Matilda · Roald Dahl');
   assert.equal(result.children[3].classList.contains('is-checking'), false);
   assert.equal(resultAddButton(result).hidden, false);
   f.resolveLookup(dataResponse({}));
@@ -554,8 +570,9 @@ test('slow results show the ISBN-only match and spinner after 250 ms', async () 
 test('a lookup with no title shows the manual hint and plus opens the normal sheet', async () => {
   const f = await fixture();
   const result = await scanMatilda(f);
-  assert.equal(result.children[3].textContent, 'Title & author · Couldn’t check');
-  assert.match(result.children[1].textContent, /Use \+ in Library to add it manually/);
+  assert.equal(result.children[0].textContent, 'No ISBN Match Found');
+  assert.equal(result.children[1].textContent, 'No matching ISBN. Couldn’t check title and author');
+  assert.match(result.children[3].textContent, /Use \+ in Library to add it manually/);
   assert.equal(resultAddButton(result).hidden, true);
   assert.equal(f.requests.some(request => request.url.includes(':append')), false);
   f.handlers['mode-library:click']();
@@ -570,7 +587,7 @@ test('an ISBN added elsewhere during lookup is caught before a direct save', asy
   const result = await scanMatilda(f);
   f.changeRow(['id-2', '9780140328721', 'Matilda', 'Roald Dahl']);
   await resultAddButton(result).onclick();
-  assert.equal(result.children[0].textContent, 'You own this edition');
+  assert.equal(result.children[0].textContent, 'Match Found');
   assert.equal(f.requests.some(request => request.url.includes(':append')), false);
 });
 
@@ -603,15 +620,15 @@ test('a manual ISBN check replaces a pending result and finds an exact match wit
   f.element('check-isbn').value = '0-306-40615-2';
   f.handlers['check-isbn-form:submit']({ preventDefault() {} });
   const result = f.element('check-result');
-  assert.equal(result.children[0].textContent, 'You own this edition');
-  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780306406157');
+  assert.equal(result.children[0].textContent, 'Match Found');
+  assert.equal(result.children[1].textContent, 'Same ISBN in your library (9780306406157)');
   assert.equal(f.requests.filter(r => r.url.includes('googleapis.com/books/')).length, 1);
   assert.equal(f.requests.filter(r => r.url.includes('openlibrary.org/api/books')).length, 1);
 
   f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(result.children[0].textContent, 'You own this edition');
-  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780306406157');
+  assert.equal(result.children[0].textContent, 'Match Found');
+  assert.equal(result.children[1].textContent, 'Same ISBN in your library (9780306406157)');
 });
 
 test('an exact match shows one ISBN and keeps the owned book and any recorded shelf', async () => {
@@ -619,9 +636,9 @@ test('an exact match shows one ISBN and keeps the owned book and any recorded sh
   const result = await scanMatilda(f);
   const [heading, detail, isbn, , editions] = result.children;
   const owned = editions.firstElementChild;
-  assert.equal(heading.textContent, 'You own this edition');
-  assert.equal(detail.textContent, '');
-  assert.equal(isbn.textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(heading.textContent, 'Match Found');
+  assert.equal(detail.textContent, 'Same ISBN in your library (9780140328721)');
+  assert.equal(isbn.hidden, true);
   assert.equal(owned.querySelector('h3').hidden, true);
   assert.equal(owned.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
   assert.equal(owned.querySelector('strong').textContent, 'Matilda');

@@ -849,12 +849,12 @@ test('a decoded ISBN shows the result immediately alongside the scanner', async 
   view.scanners[1].decoded('9780306406157');
   assert.deepEqual(resultFocus, []);
   assert.equal(scanButtonFocus?.preventScroll, true);
-  assert.equal(view.el('check-announcement').textContent, 'You own this edition');
+  assert.equal(view.el('check-announcement').textContent, 'Match Found. You own this edition.');
   assert.equal(view.el('check-result').hidden, false);
-  assert.equal(view.el('check-result').children[0].textContent, 'You own this edition');
+  assert.equal(view.el('check-result').children[0].textContent, 'Match Found');
   assert.equal(view.el('check-home').hidden, false);
   assert.equal(view.el('scan-controls').hidden, false);
-  assert.equal(view.el('scan-start-title').textContent, 'Scan another');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan Another Book');
   await view.handlers['scan-start:click']();
   assert.equal(view.el('check-result').hidden, true);
 });
