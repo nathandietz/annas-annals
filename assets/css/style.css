@@ -1654,6 +1654,43 @@ button.check-primary.connect-button {
   font-variant-numeric: tabular-nums;
 }
 
+.check-title-status,
+.check-save-status {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.check-result-detail:empty {
+  display: none;
+}
+
+.check-save-status:empty {
+  margin: 0;
+}
+
+.check-title-status.is-checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check-title-status.is-checking::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 2px solid var(--separator);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .check-title-status.is-checking::after {
+    animation: catalog-spin 0.8s linear infinite;
+  }
+}
+
 .owned-editions {
   margin-top: 22px;
   padding-top: 18px;

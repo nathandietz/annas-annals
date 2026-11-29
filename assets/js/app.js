@@ -646,7 +646,7 @@
       container.append(button);
     }
   }
-  let scanSearchTimer, cameraOpen = false, resultAdd;
+  let scanSearchTimer, cameraOpen = false, cameraFrozen = false, resultAdd;
   function showCheckResult(show) {
     const result = $('check-result');
     result.hidden = !show;
@@ -706,7 +706,7 @@
     if (inputId === 'search') { render(); return; }
     const sequence = ++checkSequence;
     clearTimeout(scanSearchTimer);
-    if (cameraOpen || !$('check-result').hidden) {
+    if (cameraOpen || cameraFrozen) {
       setCameraOpen(false);
       checkScanner.stop().catch(() => {});
     }
@@ -726,12 +726,6 @@
     });
   }
   let editorGeneration = 0;
-  function fillEmptyBookFields(values, generation, isbn) {
-    const form = $('book-form');
-    if (generation !== editorGeneration || !$('editor').open || normalizeIsbn(form.elements.isbn.value) !== isbn) return;
-    for (const [key, value] of Object.entries(values)) if (value && form.elements[key] && !form.elements[key].value.trim()) form.elements[key].value = value;
-    updateBookSaveButton();
-  }
   function showOwnedEditions(result, matchingBooks) {
     if (!matchingBooks.length) return;
     const editions = cloneTemplate('owned-editions').firstElementChild;
@@ -741,7 +735,7 @@
       const link = edition.querySelector('.owned-book');
       link.addEventListener('click', () => showDetails(book));
       link.querySelector('.book-cover').hidden = !showFallbackCovers;
-      link.querySelector('strong').textContent = book.title;
+      link.querySelector('strong').textContent = book.title || 'Untitled entry';
       const author = link.querySelector('[data-book="author"]');
       author.textContent = book.author;
       author.hidden = !book.author;
@@ -759,91 +753,160 @@
     const sequence = ++checkSequence;
     const isbn = normalizeIsbn(value);
     const result = $('check-result');
-    const [heading, detail, scanned, editions] = cloneTemplate('check-result').children;
-    result.setAttribute('aria-labelledby', heading.id);
-    resultAdd = undefined;
-    $('check-announcement').textContent = '';
-    result.replaceChildren(heading, detail, scanned);
+    const [heading, detail, isbnCheck, titleCheck, editions] = cloneTemplate('check-result').children;
+    const isCurrent = () => sequence === checkSequence && mainView === 'scan';
+    showCheckResult(false);
     showIsbnForm(false);
-    showCheckResult(true);
+    result.setAttribute('aria-labelledby', heading.id);
+    result.append(heading, detail, isbnCheck, titleCheck, editions);
+
+    function reveal(announcement) {
+      const firstResult = result.hidden;
+      showCheckResult(true);
+      if (firstResult) heading.focus?.();
+      const liveStatus = $('check-announcement');
+      if (liveStatus.textContent !== announcement) liveStatus.textContent = announcement;
+    }
+    function showExact(matches) {
+      heading.textContent = 'You own this edition';
+      detail.textContent = 'The ISBN matches an edition in your library.';
+      isbnCheck.textContent = 'Scanned ISBN ' + isbn;
+      isbnCheck.hidden = false;
+      titleCheck.hidden = true;
+      editions.replaceChildren();
+      showOwnedEditions(editions, matches);
+      reveal(heading.textContent);
+    }
     if (!isbn) {
       heading.textContent = 'Invalid ISBN';
       detail.textContent = 'Enter a valid ISBN-10 or ISBN-13.';
-      heading.focus?.();
+      reveal(heading.textContent);
       return;
     }
-
     const localMatch = matchBook(isbn, null, books);
-    const exact = localMatch.kind === 'exact';
-    heading.textContent = exact ? 'In your library' : 'No matching ISBN';
-    detail.textContent = exact ? 'The ISBN matches an edition you own.' : 'Looking up the title and author to check for other editions…';
-    scanned.textContent = 'Scanned ISBN ' + isbn;
-    scanned.hidden = false;
-    if (exact) {
-      showOwnedEditions(result, localMatch.books);
-      heading.focus?.();
+    if (localMatch.kind === 'exact') {
+      showExact(localMatch.books);
       return;
     }
 
-    result.append(editions);
     const actions = cloneTemplate('check-actions').firstElementChild;
     const add = actions.querySelector('[data-add-edition]');
-    let metadata, bookData, draftGeneration;
-    function fillScanDraft() {
-      if (draftGeneration !== editorGeneration || !$('editor').open) return;
-      if (metadata) fillEmptyBookFields(metadata, draftGeneration, isbn);
-      if (bookData) {
-        const generation = draftGeneration;
-        bookLookup.lookupOpenLibraryDetails(bookData, values => fillEmptyBookFields(values, generation, isbn));
-      }
-    }
-    add.addEventListener('click', () => {
-      if (!canEdit || busy) return;
-      checkScanner.stop({ keepFrame: true }).catch(() => {});
-      openEditor();
-      draftGeneration = editorGeneration;
-      $('book-form').elements.isbn.value = isbn;
-      updateBookSaveButton();
-      fillScanDraft();
-    });
-    resultAdd = add;
-    updateCheckActions();
+    const saveStatus = actions.querySelector('.check-save-status');
     result.append(actions);
-    heading.focus?.();
+    heading.textContent = 'Scan result';
+    isbnCheck.textContent = 'ISBN · No exact match (' + isbn + ')';
+    isbnCheck.hidden = false;
+    titleCheck.hidden = false;
+    let metadata, shownKind, saving = false, finished = false;
+    const graceTimer = setTimeout(() => {
+      if (!isCurrent()) return;
+      titleCheck.textContent = 'Title & author · Checking…';
+      titleCheck.classList.add('is-checking');
+      reveal(isbnCheck.textContent + '. ' + titleCheck.textContent);
+    }, 250);
 
-    const isCurrent = () => sequence === checkSequence && mainView === 'scan';
-    const summary = values => [values?.title, values?.author].filter(Boolean).join(' · ');
-    try {
-      ({metadata, bookData} = await bookLookup.lookupBookMetadata(isbn, partial => {
-        if (!isCurrent()) return;
-        metadata = partial.metadata;
-        fillScanDraft();
-        const description = summary(metadata);
-        if (description) {
-          detail.textContent = description;
-          $('check-announcement').textContent = description;
-        }
-      }));
-    } catch { /* The local ISBN result remains valid when lookup is unavailable. */ }
-    if (!isCurrent()) return;
-    const match = matchBook(isbn, metadata, books);
-    heading.textContent = { exact: 'In your library', possible: 'Possible match', none: 'No match in your library', unknown: 'No matching ISBN' }[match.kind];
-    const description = summary(metadata);
-    detail.textContent = {
-      exact: 'The ISBN matches an edition you own.',
-      possible: 'The title and author match a book in your library.',
-      none: description,
-      unknown: [description, 'Try searching by title or author to check for other editions.'].filter(Boolean).join('. ')
-    }[match.kind];
-    showOwnedEditions(editions, match.books);
-    add.textContent = match.kind === 'possible' ? 'Add this edition anyway' : 'Add book';
-    if (match.kind === 'exact') {
-      add.hidden = true;
-      resultAdd = undefined;
-      updateScanButton();
+    function publish(values) {
+      if (!isCurrent() || finished) return;
+      clearTimeout(graceTimer);
+      metadata = values;
+      const match = matchBook(isbn, metadata, books);
+      titleCheck.classList.remove('is-checking');
+      if (match.kind === 'exact') {
+        finished = true;
+        add.hidden = true;
+        resultAdd = undefined;
+        showExact(match.books);
+        return;
+      }
+      const hasTitle = Boolean(metadata?.title?.trim());
+      titleCheck.textContent = {
+        possible: 'Title & author · Possible match',
+        none: 'Title & author · No match',
+        unknown: 'Title & author · Couldn’t check'
+      }[match.kind];
+      detail.textContent = hasTitle
+        ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
+        : 'Couldn’t find book details. Use + to add it manually.';
+      if (shownKind !== match.kind) {
+        editions.replaceChildren();
+        showOwnedEditions(editions, match.books);
+        shownKind = match.kind;
+      }
+      resultAdd = hasTitle ? add : undefined;
+      if (!saving) add.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
+      add.hidden = !hasTitle;
+      updateCheckActions();
+      reveal(isbnCheck.textContent + '. ' + titleCheck.textContent + '. ' + detail.textContent);
     }
-    fillScanDraft();
-    $('check-announcement').textContent = match.kind === 'unknown' ? detail.textContent : heading.textContent;
+
+    add.addEventListener('click', async () => {
+      if (!canEdit || busy || finished || !isCurrent() || !metadata?.title?.trim()) return;
+      saving = busy = true;
+      const label = add.textContent;
+      const moveFocus = document.activeElement === add;
+      add.disabled = true;
+      add.textContent = 'Adding…';
+      saveStatus.textContent = '';
+      checkScanner.stop({ keepFrame: true }).catch(() => {});
+      try {
+        if (missingHeaders().length) throw new Error('Update the library before adding this book.');
+        const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
+        const rows = data.values || [];
+        if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('The Books headers changed. Refresh the library before trying again.');
+        const isbnColumn = sheetHeaders.indexOf('isbn');
+        const existing = rows.slice(1).filter(row => normalizeIsbn(row[isbnColumn]) === isbn);
+        if (existing.length) {
+          finished = true;
+          if (isCurrent()) showExact(existing.map(row => record(row, sheetHeaders)));
+        } else {
+          const timestamp = new Date().toISOString();
+          const book = Object.fromEntries(headers.map(key => [key, String(metadata[key] ?? '').trim()]));
+          Object.assign(book, { id: crypto.randomUUID(), isbn, created_at: timestamp, updated_at: timestamp });
+          await appendBook(book);
+          books.unshift(book);
+          updateLibraryCount();
+          render();
+          finished = true;
+          if (isCurrent()) {
+            heading.textContent = 'Added to your library';
+            isbnCheck.textContent = 'Scanned ISBN ' + isbn;
+            titleCheck.hidden = true;
+            editions.replaceChildren();
+            reveal(heading.textContent);
+          }
+        }
+        if (isCurrent()) {
+          add.hidden = true;
+          resultAdd = undefined;
+          updateCheckActions();
+          if (moveFocus) $('scan-start').focus?.();
+        }
+        try { await refresh({ minimumIndicatorTime: 0 }); }
+        catch (error) { status('Could not refresh the library: ' + message(error)); }
+      } catch (error) {
+        if (isCurrent()) saveStatus.textContent = 'Couldn’t confirm the save. ' + message(error);
+      } finally {
+        saving = busy = false;
+        add.disabled = false;
+        add.textContent = label;
+      }
+    });
+
+    try {
+      const lookup = await bookLookup.lookupBookMetadata(isbn, ({ metadata: google }) => {
+        if (google.title?.trim() && google.author?.trim()) publish(google);
+      });
+      publish(lookup.metadata);
+      if (isCurrent() && !finished && lookup.bookData && metadata?.title?.trim()) {
+        bookLookup.lookupOpenLibraryDetails(lookup.bookData, values => {
+          for (const [key, value] of Object.entries(values)) {
+            if (value && !metadata[key]) metadata[key] = value;
+          }
+        });
+      }
+    } catch {
+      publish(metadata);
+    }
   }
   function updateCheckActions() {
     if (resultAdd) resultAdd.hidden = !canEdit;
@@ -855,11 +918,12 @@
     $('scan-start-subtitle').hidden = libraryConnected;
     const hasResult = !$('check-result').hidden;
     button.classList.toggle('secondary', hasResult && Boolean(resultAdd) && canEdit);
-    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult ? 'Scan another' : 'Scan Book';
+    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan another' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
   function setCameraOpen(open, frozen = false) {
     cameraOpen = open;
+    cameraFrozen = frozen;
     $('check-camera').hidden = !open && !frozen;
     $('check-camera').classList.toggle('camera-frozen', frozen);
     $('check-camera').inert = frozen;
@@ -878,7 +942,7 @@
     if (!libraryConnected) return;
     const scanId = ++checkSequence;
     clearTimeout(scanSearchTimer);
-    if (!$('check-result').hidden) {
+    if (cameraFrozen || !$('check-result').hidden) {
       setSearchText('');
       $('check-isbn').value = '';
       renderScanBooks();
@@ -1438,8 +1502,10 @@
     if (!canEdit || busy) return;
     if (mainView === 'scan') {
       clearTimeout(scanSearchTimer);
-      const sequence = await closeCheckScanner();
-      if (sequence !== checkSequence || mainView !== 'scan' || !canEdit) return;
+      if (cameraOpen) {
+        const sequence = await closeCheckScanner();
+        if (sequence !== checkSequence || mainView !== 'scan' || !canEdit) return;
+      } else checkScanner.stop({ keepFrame: cameraFrozen }).catch(() => {});
     }
     openEditor();
   }
@@ -1454,6 +1520,12 @@
     const current = headers.map(key => record(matches[0].row, sheetHeaders)[key]);
     if (current.some((value, index) => value !== String(original[headers[index]] ?? ''))) throw new Error('This book changed in the Sheet since you opened it. Your changes were not saved. Close this window, refresh, and review the latest version.');
     return matches[0].number;
+  }
+  function appendBook(book) {
+    const values = [sheetHeaders.map(key => book[key] || '')];
+    return api('/values/' + encodeURIComponent("'Books'!A:ZZ") + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
+      method: 'POST', body: JSON.stringify({ values })
+    });
   }
   async function finishChange(label) {
     $('editor').close();
@@ -1704,7 +1776,7 @@
         try { await refresh({ minimumIndicatorTime: 0 }); }
         catch (error) { status('Book saved. Catalog refresh failed: ' + message(error)); }
       } else {
-        await api('/values/' + encodeURIComponent("'Books'!A:ZZ") + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: JSON.stringify({ values: [sheetHeaders.map(key => valuesByHeader[key] || '')] }) });
+        await appendBook(valuesByHeader);
         returnToCheck();
         $('library-sort').value = ''; sortField = ''; duplicatesMode = false;
         books.unshift(valuesByHeader); updateLibraryCount(); render();

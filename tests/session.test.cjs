@@ -839,7 +839,7 @@ test('a decoded ISBN shows the result immediately alongside the scanner', async 
   await view.handlers['scan-start:click']();
   view.scanners[1].decoded('9780306406157');
   assert.equal(view.el('check-result').hidden, false);
-  assert.equal(view.el('check-result').children[0].textContent, 'In your library');
+  assert.equal(view.el('check-result').children[0].textContent, 'You own this edition');
   assert.equal(view.el('check-home').hidden, false);
   assert.equal(view.el('scan-controls').hidden, false);
   assert.equal(view.el('scan-start-title').textContent, 'Scan another');

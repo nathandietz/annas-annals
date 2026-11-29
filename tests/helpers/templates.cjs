@@ -41,6 +41,10 @@ function clone(source) {
       for (const child of children) child.parent = this;
       this.children.push(...children);
     },
+    replaceChildren(...children) {
+      this.children = [];
+      this.append(...children);
+    },
     remove() {
       this.parent.children = this.parent.children.filter(child => child !== this);
     },
