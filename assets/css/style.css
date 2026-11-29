@@ -1532,13 +1532,17 @@ button.quiet-button {
   height: 80%;
 }
 
-#scan-view:has(#scan-books:not([hidden]), #check-isbn-form:not([hidden]))
+#scan-view:not(:has(#check-result:not([hidden]))):has(
+    #scan-books:not([hidden]),
+    #check-isbn-form:not([hidden])
+  )
   .check-preview-slot:not(:has(#check-camera:not([hidden], .camera-standby))) {
   display: none;
 }
 
 #check-stage:has(#check-camera:not([hidden], .camera-standby))
-  .check-search-results {
+  .check-search-results,
+#scan-view:has(#check-result:not([hidden])) .check-search-results {
   display: none;
 }
 
@@ -1609,7 +1613,8 @@ button.check-primary {
   border-radius: 13px;
 }
 
-#scan-start:not(.connect-button) {
+#scan-view:not(:has(#check-result:not([hidden])))
+  #scan-start:not(.connect-button) {
   min-height: 100px;
 }
 
@@ -1626,21 +1631,26 @@ button.check-primary.connect-button {
   line-height: 1.35;
 }
 
-#check-back {
-  align-self: flex-start;
-  margin: -4px 0 12px -12px;
+.check-result {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
 }
 
-.check-result {
-  margin-top: 0;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  padding-top: 4px;
+#check-result-title {
+  margin: 0;
+  font-size: 20px;
+}
+
+.check-result-detail {
+  margin: 4px 0 0;
+  color: var(--muted);
 }
 
 .scanned-isbn {
-  margin: 13px 0 0;
+  margin: 8px 0 0;
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -1709,15 +1719,8 @@ button.scan-book {
   overflow-wrap: anywhere;
 }
 
-.check-result-actions {
-  margin-top: auto;
-  padding-top: 24px;
-  display: grid;
-  gap: 3px;
-}
-
-.check-result-actions .quiet-button {
-  justify-self: center;
+.check-result-actions:has(button:not([hidden])) {
+  margin-top: 12px;
 }
 
 .scan-books {
@@ -2029,10 +2032,6 @@ button.scan-book {
     padding-bottom: 13px;
   }
 
-  #check-back {
-    margin-bottom: 7px;
-  }
-
   #check-search {
     margin-top: 16px;
   }
@@ -2045,7 +2044,10 @@ button.scan-book {
   }
 
   #scan-view:has(#scan-books:not([hidden]), #check-isbn-form:not([hidden])):not(
-      :has(#check-camera:not([hidden], .camera-standby))
+      :has(
+        #check-camera:not([hidden], .camera-standby),
+        #check-result:not([hidden])
+      )
     )
     #check-stage {
     margin-top: 12px;

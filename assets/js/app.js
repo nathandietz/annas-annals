@@ -646,13 +646,16 @@
       container.append(button);
     }
   }
-  let scanSearchTimer, cameraOpen = false, resultActions;
+  let scanSearchTimer, cameraOpen = false, resultAdd;
   function showCheckResult(show) {
-    $('check-home').hidden = show;
-    $('check-back').hidden = !show;
-    $('scan-controls').hidden = show;
-    $('check-result').hidden = !show;
-    if (show) $('scan-count').hidden = true;
+    const result = $('check-result');
+    result.hidden = !show;
+    if (!show) {
+      result.replaceChildren();
+      resultAdd = undefined;
+      $('check-announcement').textContent = '';
+    }
+    updateScanButton();
   }
   function showIsbnForm(show) {
     $('check-isbn-form').hidden = !show;
@@ -666,9 +669,6 @@
     setCameraOpen(false);
     showCheckResult(false);
     showIsbnForm(false);
-    $('check-result').replaceChildren();
-    resultActions = undefined;
-    $('check-announcement').textContent = '';
     $('check-photo-status').textContent = '';
     renderScanBooks();
   }
@@ -678,21 +678,19 @@
     resetOwnershipCheck();
     window.scrollTo?.(0, 0);
   }
-  $('check-back').addEventListener('click', () => {
-    returnToCheck();
-    checkScanner.stop().catch(() => {});
-    $('scan-start').focus();
-  });
   $('check-isbn-open').addEventListener('click', async () => {
     clearTimeout(scanSearchTimer);
     const sequence = await closeCheckScanner();
-    if (sequence === checkSequence && mainView === 'scan') showIsbnForm(true);
+    if (sequence === checkSequence && mainView === 'scan') {
+      showCheckResult(false);
+      showIsbnForm(true);
+    }
   });
   $('check-isbn-cancel').addEventListener('click', () => {
     showIsbnForm(false);
     $('check-isbn-open').focus();
   });
-  $('check-isbn-form').addEventListener('submit', async event => {
+  $('check-isbn-form').addEventListener('submit', event => {
     event.preventDefault();
     const isbn = normalizeIsbn($('check-isbn').value);
     if (!isbn) {
@@ -701,26 +699,22 @@
       return;
     }
     clearTimeout(scanSearchTimer);
-    const sequence = await closeCheckScanner();
-    if (sequence === checkSequence && mainView === 'scan') checkIsbn(isbn);
+    checkIsbn(isbn);
   });
   function updateSearch(inputId, value) {
     setSearchText(value);
     if (inputId === 'search') { render(); return; }
     const sequence = ++checkSequence;
     clearTimeout(scanSearchTimer);
-    if (cameraOpen) {
+    if (cameraOpen || !$('check-result').hidden) {
       setCameraOpen(false);
       checkScanner.stop().catch(() => {});
     }
     showCheckResult(false);
     renderScanBooks();
     const query = value.trim();
-    if (normalizeIsbn(query)) scanSearchTimer = setTimeout(async () => {
-      await checkScanner.stop();
-      if (sequence !== checkSequence || mainView !== 'scan') return;
-      setCameraOpen(false);
-      checkIsbn(query);
+    if (normalizeIsbn(query)) scanSearchTimer = setTimeout(() => {
+      if (sequence === checkSequence && mainView === 'scan') checkIsbn(query);
     }, 400);
   }
   for (const [, inputId, , clearId] of searchBars) {
@@ -765,13 +759,13 @@
     const sequence = ++checkSequence;
     const isbn = normalizeIsbn(value);
     const result = $('check-result');
-    const [heading, detail, scanned] = cloneTemplate('check-result').children;
+    const [heading, detail, scanned, editions] = cloneTemplate('check-result').children;
     result.setAttribute('aria-labelledby', heading.id);
-    resultActions = undefined;
+    resultAdd = undefined;
+    $('check-announcement').textContent = '';
     result.replaceChildren(heading, detail, scanned);
     showIsbnForm(false);
     showCheckResult(true);
-    window.scrollTo?.(0, 0);
     if (!isbn) {
       heading.textContent = 'Invalid ISBN';
       detail.textContent = 'Enter a valid ISBN-10 or ISBN-13.';
@@ -779,69 +773,89 @@
       return;
     }
 
-    let match = matchBook(isbn, null, books), metadata = null, bookData = null;
-    if (match.kind !== 'exact') {
-      heading.textContent = 'Checking your library…';
-      detail.textContent = 'Looking up the title and author.';
+    const localMatch = matchBook(isbn, null, books);
+    const exact = localMatch.kind === 'exact';
+    heading.textContent = exact ? 'In your library' : 'No matching ISBN';
+    detail.textContent = exact ? 'The ISBN matches an edition you own.' : 'Looking up the title and author to check for other editions…';
+    scanned.textContent = 'Scanned ISBN ' + isbn;
+    scanned.hidden = false;
+    if (exact) {
+      showOwnedEditions(result, localMatch.books);
       heading.focus?.();
-      try {
-        ({metadata, bookData} = await bookLookup.lookupBookMetadata(isbn));
-        match = matchBook(isbn, metadata, books);
-      } catch { match = { kind: 'unknown', books: [] }; }
+      return;
     }
-    if (sequence !== checkSequence || mainView !== 'scan') return;
-    heading.textContent = { exact: 'In your library', possible: 'Possible match', none: 'No match in your library', unknown: 'Couldn’t verify' }[match.kind];
+
+    result.append(editions);
+    const actions = cloneTemplate('check-actions').firstElementChild;
+    const add = actions.querySelector('[data-add-edition]');
+    let metadata, bookData, draftGeneration;
+    function fillScanDraft() {
+      if (draftGeneration !== editorGeneration || !$('editor').open) return;
+      if (metadata) fillEmptyBookFields(metadata, draftGeneration, isbn);
+      if (bookData) {
+        const generation = draftGeneration;
+        bookLookup.lookupOpenLibraryDetails(bookData, values => fillEmptyBookFields(values, generation, isbn));
+      }
+    }
+    add.addEventListener('click', () => {
+      if (!canEdit || busy) return;
+      checkScanner.stop().catch(() => {});
+      openEditor();
+      draftGeneration = editorGeneration;
+      $('book-form').elements.isbn.value = isbn;
+      updateBookSaveButton();
+      fillScanDraft();
+    });
+    resultAdd = add;
+    updateCheckActions();
+    result.append(actions);
+    heading.focus?.();
+
+    const isCurrent = () => sequence === checkSequence && mainView === 'scan';
+    const summary = values => [values?.title, values?.author].filter(Boolean).join(' · ');
+    try {
+      ({metadata, bookData} = await bookLookup.lookupBookMetadata(isbn, partial => {
+        if (!isCurrent()) return;
+        metadata = partial.metadata;
+        fillScanDraft();
+        const description = summary(metadata);
+        if (description) {
+          detail.textContent = description;
+          $('check-announcement').textContent = description;
+        }
+      }));
+    } catch { /* The local ISBN result remains valid when lookup is unavailable. */ }
+    if (!isCurrent()) return;
+    const match = matchBook(isbn, metadata, books);
+    heading.textContent = { exact: 'In your library', possible: 'Possible match', none: 'No match in your library', unknown: 'No matching ISBN' }[match.kind];
+    const description = summary(metadata);
     detail.textContent = {
       exact: 'The ISBN matches an edition you own.',
       possible: 'The title and author match a book in your library.',
-      none: [metadata?.title, metadata?.author].filter(Boolean).join(' · '),
-      unknown: 'Try searching by title or author to check your library.'
+      none: description,
+      unknown: [description, 'Try searching by title or author to check for other editions.'].filter(Boolean).join('. ')
     }[match.kind];
-    scanned.textContent = 'Scanned ISBN ' + isbn;
-    scanned.hidden = false;
-    showOwnedEditions(result, match.books);
-
-    const actions = cloneTemplate('check-actions').firstElementChild;
-    const add = match.kind === 'exact' ? undefined : actions.querySelector('[data-add-edition]');
-    if (add) {
-      add.textContent = match.kind === 'possible' ? 'Add this edition anyway' : 'Add book';
-      add.addEventListener('click', () => {
-        if (!canEdit) return;
-        openEditor();
-        const form = $('book-form');
-        form.elements.isbn.value = isbn;
-        if (metadata) for (const [key, value] of Object.entries(metadata)) if (value) form.elements[key].value = value;
-        updateBookSaveButton();
-        if (bookData) {
-          const generation = editorGeneration;
-          bookLookup.lookupOpenLibraryDetails(bookData, values => fillEmptyBookFields(values, generation, isbn));
-        }
-      });
+    showOwnedEditions(editions, match.books);
+    add.textContent = match.kind === 'possible' ? 'Add this edition anyway' : 'Add book';
+    if (match.kind === 'exact') {
+      add.hidden = true;
+      resultAdd = undefined;
+      updateScanButton();
     }
-    const again = actions.querySelector('[data-scan-again]');
-    again.addEventListener('click', () => {
-      returnToCheck();
-      startCheckScanner();
-    });
-    resultActions = { add, again };
-    updateCheckActions();
-    result.append(actions);
-    // Announce the completed state without moving focus away from a control
-    // the user reached during a slow lookup.
-    if (match.kind === 'exact') heading.focus?.();
-    $('check-announcement').textContent = heading.textContent;
+    fillScanDraft();
+    $('check-announcement').textContent = match.kind === 'unknown' ? detail.textContent : heading.textContent;
   }
   function updateCheckActions() {
-    if (!resultActions) return;
-    const { add, again } = resultActions;
-    if (add) add.hidden = !canEdit;
-    again.className = add && canEdit ? 'quiet-button' : 'check-primary';
+    if (resultAdd) resultAdd.hidden = !canEdit;
+    updateScanButton();
   }
   function updateScanButton() {
     const button = $('scan-start');
     button.classList.toggle('connect-button', !libraryConnected);
     $('scan-start-subtitle').hidden = libraryConnected;
-    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : 'Scan Book';
+    const hasResult = !$('check-result').hidden;
+    button.classList.toggle('secondary', hasResult && Boolean(resultAdd) && canEdit);
+    if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult ? 'Scan another' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
   function setCameraOpen(open, standby = false) {
@@ -863,16 +877,18 @@
     if (!libraryConnected) return;
     const scanId = ++checkSequence;
     clearTimeout(scanSearchTimer);
+    if (!$('check-result').hidden) {
+      setSearchText('');
+      $('check-isbn').value = '';
+      renderScanBooks();
+    }
     showIsbnForm(false);
     showCheckResult(false);
     $('check-photo-status').textContent = '';
-    setCameraOpen(true); $('check-preview').classList.remove('recognized'); $('check-preview').classList.add('loading');
+    setCameraOpen(true); $('check-preview').classList.add('loading');
     $('scan-start').focus?.();
     try {
-      await checkScanner.start(async value => {
-        if (scanId !== checkSequence || $('check-camera').hidden) return;
-        $('check-preview').classList.add('recognized');
-        await new Promise(resolve => setTimeout(resolve, 500));
+      await checkScanner.start(value => {
         if (scanId !== checkSequence || $('check-camera').hidden) return;
         checkScanner.hold(30000);
         setCameraOpen(false, true); checkIsbn(value);
@@ -905,6 +921,7 @@
     clearTimeout(scanSearchTimer);
     const sequence = await closeCheckScanner();
     if (sequence !== checkSequence || mainView !== 'scan') return;
+    showCheckResult(false);
     const photoStatus = $('check-photo-status');
     photoStatus.textContent = 'Reading barcode…';
     try {

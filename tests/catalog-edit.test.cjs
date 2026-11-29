@@ -21,6 +21,8 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {} }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
   const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
   element('editor').style = {};
+  element('check-result').hidden = true;
+  element('check-isbn').focus = () => {};
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
@@ -511,7 +513,7 @@ test('a possible match shows the owned edition and adds the scanned edition', as
   assert.equal(result.children[0].textContent, 'Possible match');
   assert.ok(contents.some(child => child.textContent.includes('Owned Publisher') && child.textContent.includes('9780306406157')));
   assert.ok(contents.some(child => child.textContent === 'Living room · Shelf 2'));
-  const add = contents.find(child => child.textContent === 'Add this edition anyway');
+  const add = contents.find(child => child.tagName === 'button' && child.textContent === 'Add this edition anyway');
   assert.equal(add.className, 'check-primary');
   add.onclick();
   assert.equal(f.form.elements.isbn.value, '9780140328721');
@@ -522,15 +524,65 @@ test('a possible match shows the owned edition and adds the scanned edition', as
   assert.equal(JSON.parse(write.options.body).values[0][1], '9780140328721');
 });
 
-test('shows the local ISBN result while the edition lookup is pending', async () => {
+test('shows the local ISBN result in Check before lookup and adds Google details as they arrive', async () => {
+  const f = await fixture({ deferLookup: true, googleData: { industryIdentifiers: [{ identifier: '9780140328721' }], title: 'Matilda', authors: ['Roald Dahl'] } });
+  f.handlers['mode-scan:click']();
+  f.element('scan-search').value = '9780140328721';
+  f.handlers['scan-search:input']();
+  await f.runScanTimer();
+  const result = f.element('check-result');
+  assert.equal(f.element('check-home').hidden, false);
+  assert.equal(f.element('scan-controls').hidden, false);
+  assert.equal(result.children[0].textContent, 'No matching ISBN');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780140328721');
+  assert.equal(result.children[2].hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result.children[1].textContent, 'Matilda · Roald Dahl');
+  const add = result.children.find(child => child.className === 'check-result-actions').children[0];
+  add.onclick();
+  assert.equal(f.form.elements.isbn.value, '9780140328721');
+  f.form.elements.title.value = 'My title';
+  f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { publishers: [{ name: 'Puffin' }] } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result.children[0].textContent, 'No match in your library');
+  assert.equal(f.form.elements.title.value, 'My title');
+  assert.equal(f.form.elements.publisher.value, 'Puffin');
+});
+
+test('leaving Check ignores delayed scan metadata', async () => {
   const f = await fixture({ deferLookup: true });
   f.handlers['mode-scan:click']();
   f.element('scan-search').value = '9780140328721';
   f.handlers['scan-search:input']();
   await f.runScanTimer();
+  f.handlers['mode-library:click']();
+  f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(f.element('check-result').children[0].textContent, 'Checking your library…');
-  f.resolveLookup({ ok: true, json: async () => ({}) });
+  assert.equal(f.element('check-result').hidden, true);
+  assert.deepEqual(f.element('check-result').children, []);
+  assert.equal(f.element('check-announcement').textContent, '');
+});
+
+test('a manual ISBN check replaces a pending result and finds an exact match without a lookup', async () => {
+  const f = await fixture({ deferLookup: true });
+  f.handlers['mode-scan:click']();
+  f.element('scan-search').value = '9780140328721';
+  f.handlers['scan-search:input']();
+  await f.runScanTimer();
+
+  await f.handlers['check-isbn-open:click']();
+  f.element('check-isbn').value = '0-306-40615-2';
+  f.handlers['check-isbn-form:submit']({ preventDefault() {} });
+  const result = f.element('check-result');
+  assert.equal(result.children[0].textContent, 'In your library');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780306406157');
+  assert.equal(f.requests.filter(r => r.url.includes('googleapis.com/books/')).length, 1);
+  assert.equal(f.requests.filter(r => r.url.includes('openlibrary.org/api/books')).length, 1);
+
+  f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result.children[0].textContent, 'In your library');
+  assert.equal(result.children[2].textContent, 'Scanned ISBN 9780306406157');
 });
 
 test('adding a scanned book fills available edition details from the existing lookup', async () => {

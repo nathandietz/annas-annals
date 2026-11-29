@@ -11,6 +11,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
+  el('check-result').hidden = true;
   let navigatedTo;
   const window = { LIBRARY_CONFIG: {}, innerHeight: 874, location: { href:'https://example.com/annals/?view=library', replace: value => { navigatedTo = value; } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
   window.visualViewport = visualViewport;
@@ -831,17 +832,18 @@ test('typing in Check closes the camera and reveals search results', async () =>
   assert.equal(view.scanners[1].stops, 1);
 });
 
-test('a scanned barcode highlights the guide before the scanner closes', async () => {
+test('a decoded ISBN shows the result immediately alongside the scanner', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared, 200, true);
   view.el('check-camera').hidden = true;
   await view.handlers['scan-start:click']();
-  const done = view.scanners[1].decoded('9780306406157');
-  assert.equal(view.el('check-preview').classList.contains('recognized'), true);
-  assert.equal(view.el('check-camera').hidden, false);
+  view.scanners[1].decoded('9780306406157');
+  assert.equal(view.el('check-result').hidden, false);
+  assert.equal(view.el('check-result').children[0].textContent, 'In your library');
+  assert.equal(view.el('check-home').hidden, false);
+  assert.equal(view.el('scan-controls').hidden, false);
+  assert.equal(view.el('scan-start-title').textContent, 'Scan another');
   await view.handlers['scan-start:click']();
-  view.timers.at(-1)();
-  await done;
   assert.equal(view.el('check-result').hidden, true);
 });
 
@@ -850,9 +852,7 @@ test('a successful scan holds the camera briefly and leaving scan releases it', 
   const view = await openWindow(shared, 200, true);
   view.el('check-camera').hidden = true;
   await view.handlers['scan-start:click']();
-  const done = view.scanners[1].decoded('9780306406157');
-  view.timers.at(-1)();
-  await done;
+  view.scanners[1].decoded('9780306406157');
   assert.equal(view.scanners[1].holdDuration, 30000);
   assert.equal(view.scanners[1].stops, 0);
   assert.equal(view.el('check-camera').hidden, false);
