@@ -1131,6 +1131,7 @@ button.upgrade-button:enabled:hover {
 
 .scanner-preview,
 .scanner-mark {
+  container-type: size;
   border-radius: 12px;
   background: var(--ink);
 }
@@ -1153,12 +1154,15 @@ button.upgrade-button:enabled:hover {
   overflow: hidden;
 }
 
+/* html5-qrcode sizes its decode canvas from the video's layout dimensions.
+   Use the camera's intrinsic size. The preview canvas handles the visible crop. */
 .scanner-preview video {
   position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: cover;
+  top: 50%;
+  left: 50%;
+  width: auto !important;
+  height: auto !important;
+  transform: translate(-50%, -50%);
 }
 
 .scanner-preview.canvas-ready video {
@@ -1173,14 +1177,11 @@ button.upgrade-button:enabled:hover {
   height: 100%;
 }
 
+/* Keep the original vertical inset and use it on all four sides. */
 .scanner-guide {
   position: absolute;
   z-index: 3;
-  top: 50%;
-  left: 50%;
-  width: min(78%, 310px);
-  aspect-ratio: 7 / 4;
-  transform: translate(-50%, -50%);
+  inset: calc(50cqh - min(78cqw, 310px) * 2 / 7);
   color: rgb(255 255 255 / 85%);
   border: 3px solid currentcolor;
   border-radius: 8px;
