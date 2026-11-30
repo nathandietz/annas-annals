@@ -1126,17 +1126,12 @@ button.upgrade-button:enabled:hover {
 
 .scanner-preview,
 .check-preview-frame {
-  --scanner-guide-height: calc(min(78cqw, 310px) * 4 / 7);
-  --scanner-guide-inset: calc((100cqh - var(--scanner-guide-height)) / 2);
-  --scanner-guide-radius: 8px;
-  --scanner-guide-stroke: 3px;
-
-  container-type: size;
   height: clamp(180px, 52vw, 260px);
 }
 
 .scanner-preview,
 .scanner-mark {
+  container-type: size;
   border-radius: 12px;
   background: var(--ink);
 }
@@ -1186,10 +1181,10 @@ button.upgrade-button:enabled:hover {
 .scanner-guide {
   position: absolute;
   z-index: 3;
-  inset: var(--scanner-guide-inset);
+  inset: calc(50cqh - min(78cqw, 310px) * 2 / 7);
   color: rgb(255 255 255 / 85%);
-  border: var(--scanner-guide-stroke) solid currentcolor;
-  border-radius: var(--scanner-guide-radius);
+  border: 3px solid currentcolor;
+  border-radius: 8px;
   pointer-events: none;
   mask:
     linear-gradient(#000 0 0) top left / 22px 22px no-repeat,
@@ -1462,8 +1457,7 @@ button.quiet-button {
   transform: translateY(-50%);
 }
 
-.search-clear::before,
-.camera-permission-close::before {
+.search-clear::before {
   content: "";
   width: 17px;
   height: 17px;
@@ -1504,21 +1498,11 @@ button.quiet-button {
 }
 
 #check-stage {
-  --camera-alert-inset: calc(var(--scanner-guide-inset) + 10px);
-  --camera-alert-fill: #ffd60a;
-  --camera-alert-text: var(--ink);
-
   position: relative;
   margin-top: 18px;
 }
 
-#check-stage:has(.camera-permission-panel.is-denied) {
-  --camera-alert-fill: #dc2638;
-  --camera-alert-text: white;
-}
-
-#scan-view:has(#check-isbn-form:not([hidden]))
-  :is(#check-stage, #camera-permission-toggle) {
+#scan-view:has(#check-isbn-form:not([hidden])) #check-stage {
   display: none;
 }
 
@@ -1545,14 +1529,6 @@ button.quiet-button {
   flex-wrap: wrap;
   gap: 0 12px;
   margin-top: 3px;
-}
-
-button.quiet-button.camera-permission-toggle {
-  display: block;
-  margin-inline: auto;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 #check-isbn-form {
@@ -1636,70 +1612,9 @@ button.check-primary.connect-button {
   color: var(--muted);
 }
 
-#check-preview-isbn,
-.camera-permission-panel {
+#check-preview-isbn {
   position: absolute;
   z-index: 4;
-  font-size: 18px;
-  font-weight: 650;
-  text-align: center;
-}
-
-.camera-permission-panel {
-  inset: var(--camera-alert-inset);
-  display: flex;
-  flex-direction: column;
-  justify-content: safe center;
-  overflow: auto;
-  padding: 8px 12px;
-  border-radius: calc(
-    var(--scanner-guide-radius) - var(--scanner-guide-stroke)
-  );
-  background: var(--camera-alert-fill);
-  color: var(--camera-alert-text);
-}
-
-.camera-permission-close {
-  position: absolute;
-  z-index: 5;
-  top: var(--camera-alert-inset);
-  right: var(--camera-alert-inset);
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    var(--camera-alert-fill) 17.5px,
-    #000 18px 19.5px,
-    transparent 20px
-  );
-  color: var(--camera-alert-text);
-  transform: translate(50%, -50%);
-}
-
-#camera-permission-title {
-  margin: 0;
-  color: inherit;
-  font: inherit;
-}
-
-.camera-permission-copy {
-  margin: 4px 0 0;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.4;
-}
-
-#check-stage:has(.camera-permission-panel:not([hidden]))
-  :is(.scanner-mark > svg, #check-preview-isbn) {
-  display: none;
-}
-
-#check-preview-isbn {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -1710,7 +1625,10 @@ button.check-primary.connect-button {
   border-radius: 10px;
   background: var(--scanner-yellow);
   color: #000;
+  font-size: 18px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 #check-preview-isbn:hover {

@@ -18,27 +18,21 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link
-      rel="stylesheet"
-      href="assets/css/style.css?v=camera-permission-help-12"
-    />
+    <link rel="stylesheet" href="assets/css/style.css?v=scanner-guide-insets-1" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
       src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"
       async
     ></script>
-    <script
-      src="assets/js/scanner.js?v=camera-permission-help-1"
-      defer
-    ></script>
+    <script src="assets/js/scanner.js?v=frozen-check-1" defer></script>
     <script src="assets/js/isbn.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-match.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/duplicates.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=camera-permission-help-7" defer></script>
+    <script src="assets/js/app.js?v=copy-preview-isbn-2" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -334,26 +328,6 @@
               title="Copy ISBN"
               hidden
             ></button>
-            <div
-              id="camera-permission-panel"
-              class="camera-permission-panel"
-              hidden
-            >
-              <h3 id="camera-permission-title">Repeated camera prompts</h3>
-              <p class="camera-permission-copy">
-                Open this site <strong>in Safari</strong> not the PWA. Tap the
-                <strong>Page Menu</strong> and choose
-                <strong>Website Settings → Camera → Allow</strong>. Reload and
-                try scanning again.
-              </p>
-            </div>
-            <button
-              id="camera-permission-close"
-              class="camera-permission-close"
-              type="button"
-              aria-label="Close camera alert"
-              hidden
-            ></button>
           </div>
         </div>
         <p id="check-announcement" class="visually-hidden" role="status"></p>
@@ -409,16 +383,6 @@
             <p id="check-isbn-error" role="status"></p>
           </form>
           <p id="check-guidance" class="hint"></p>
-          <button
-            id="camera-permission-toggle"
-            class="quiet-button camera-permission-toggle"
-            type="button"
-            aria-controls="camera-permission-panel"
-            aria-expanded="false"
-            hidden
-          >
-            Fix Repeated Camera Access Prompts
-          </button>
           <p id="check-status" role="status"></p>
           <p id="check-photo-status" role="status"></p>
         </div>
