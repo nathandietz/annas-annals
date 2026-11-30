@@ -80,10 +80,16 @@ test('the iPhone Scan tab shows camera help according to the current permission'
   assert.equal(view.el('check-photo-open').disabled, false);
 
   state = 'granted';
-  view.handlers['document:visibilitychange']();
+  view.handlers['window:focus']();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(toggle.hidden, true);
   assert.equal(panel.hidden, true);
+
+  state = 'denied';
+  view.handlers['window:pageshow']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
 });
 
 test('an iPhone camera denial reveals the steps when checking permission is unavailable', async () => {

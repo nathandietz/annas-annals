@@ -258,7 +258,6 @@
       sessionExpiryTimer = setTimeout(checkSessionExpiry, Math.max(0, sessionExpiresAt - Date.now()));
     }
   }
-  window.addEventListener('pageshow', checkSessionExpiry);
   async function api(path, options = {}, { id = sheetId, accessToken = token } = {}) {
     const usesActiveSession = accessToken === token;
     if (usesActiveSession) checkSessionExpiry();
@@ -1004,10 +1003,16 @@
     if (!libraryConnected) return connect();
     return cameraOpen ? closeCheckScanner() : startCheckScanner();
   });
+  function refreshForegroundState() {
+    if (document.hidden) return;
+    checkSessionExpiry();
+    refreshCameraPermission();
+  }
+  window.addEventListener('pageshow', refreshForegroundState);
+  window.addEventListener('focus', refreshForegroundState);
   document.addEventListener?.('visibilitychange', () => {
     if (!document.hidden) {
-      checkSessionExpiry();
-      refreshCameraPermission();
+      refreshForegroundState();
       return;
     }
     if ($('check-camera').hidden) return;
