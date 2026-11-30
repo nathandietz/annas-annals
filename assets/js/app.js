@@ -928,7 +928,8 @@
     showCameraPermissionPanel(state === 'denied' ? 'denied' : undefined);
   }
   async function refreshCameraPermission() {
-    if (!isIOS || !libraryConnected || mainView !== 'scan') return;
+    // Let the Scan action be the first camera interaction in Home Screen apps.
+    if (!isIOS || standalone || !libraryConnected || mainView !== 'scan') return;
     const request = ++cameraPermissionRequest;
     let permission;
     try { permission = await window.navigator.permissions?.query({ name: 'camera' }); }
