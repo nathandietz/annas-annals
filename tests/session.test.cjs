@@ -29,6 +29,115 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo };
 }
 const sheetKey = 'annas-annals-sheet-id', sessionKey = 'annas-annals-google-session';
+test('the iPhone Scan tab shows camera help according to the current permission', async () => {
+  assert.ok(hasPageElement('#check-stage > #camera-permission-panel[hidden] + #camera-permission-close[hidden]'));
+  assert.ok(hasPageElement('#camera-permission-toggle[aria-controls="camera-permission-panel"]'));
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  let state = 'denied';
+  view.window.navigator.permissions = { async query(descriptor) {
+    assert.equal(descriptor.name, 'camera');
+    return { state };
+  } };
+  const toggle = view.el('camera-permission-toggle');
+  const panel = view.el('camera-permission-panel');
+  const title = view.el('camera-permission-title');
+  const close = view.el('camera-permission-close');
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
+  assert.equal(panel.classList.contains('is-denied'), true);
+  assert.equal(close.hidden, false);
+  assert.equal(toggle.hidden, true);
+  assert.equal(view.scanners[1].decoded, undefined);
+
+  state = 'prompt';
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, false);
+  assert.equal(panel.hidden, true);
+  assert.equal(close.hidden, true);
+  assert.equal(view.scanners[1].decoded, undefined);
+  view.handlers['camera-permission-toggle:click']();
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Repeated camera prompts');
+  assert.equal(panel.classList.contains('is-denied'), false);
+  assert.equal(close.hidden, false);
+  assert.equal(toggle.attributes['aria-expanded'], 'true');
+  view.handlers['camera-permission-close:click']();
+  assert.equal(panel.hidden, true);
+  assert.equal(close.hidden, true);
+  assert.equal(toggle.attributes['aria-expanded'], 'false');
+  view.handlers['camera-permission-toggle:click']();
+
+  state = 'denied';
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
+  assert.equal(view.el('check-photo-open').disabled, false);
+
+  state = 'granted';
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, true);
+  assert.equal(panel.hidden, true);
+});
+
+test('an iPhone camera denial reveals the steps when checking permission is unavailable', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  view.window.navigator.permissions = { async query() { throw new TypeError('Unsupported permission'); } };
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+  const start = view.scanners[1].start;
+  view.scanners[1].start = async () => { throw Object.assign(new Error('Camera access was denied.'), { name: 'NotAllowedError' }); };
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+  assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
+  assert.equal(view.el('check-status').textContent, '');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('check-photo-open').disabled, false);
+
+  view.handlers['camera-permission-close:click']();
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+
+  view.scanners[1].start = start;
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+});
+
+test('a foreground permission query cannot restore repeat-prompt help after a camera denial', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  view.window.navigator.permissions = { async query() { return { state: 'prompt' }; } };
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, false);
+
+  await view.handlers['scan-start:click']();
+  view.scanners[1].decoded('9780306406157');
+  assert.equal(view.el('check-preview-isbn').hidden, false);
+  view.scanners[1].start = async () => { throw Object.assign(new Error('Camera access was denied.'), { name: 'NotAllowedError' }); };
+  await view.handlers['scan-start:click']();
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+  assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
+  assert.equal(view.el('check-preview-isbn').hidden, true);
+  assert.equal(view.el('check-result').hidden, true);
+});
+
 test('a new window restores a valid session without reconnecting', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const first = await openWindow(shared), second = await openWindow(shared);

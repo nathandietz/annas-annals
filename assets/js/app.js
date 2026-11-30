@@ -327,6 +327,8 @@
   const standalone = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
   const userAgent = window.navigator?.userAgent || '';
   const isIPhone = /iPhone/i.test(userAgent);
+  const isIOS = /iPhone|iPad|iPod/i.test(userAgent)
+    || (/Macintosh/i.test(userAgent) && window.navigator.maxTouchPoints > 1);
   const isAndroid = /Android/i.test(userAgent);
   const installGuidance = $('home-screen-install');
   const iphoneGuidance = $('home-screen-iphone');
@@ -602,6 +604,9 @@
     if (view !== 'scan') {
       resetOwnershipCheck();
       checkScanner.stop?.().catch(() => {});
+      setCameraPermissionHelp();
+    } else {
+      refreshCameraPermission();
     }
     if (libraryConnected && view === 'library' && lastLibrarySearch !== $('search').value) render();
     if (view !== previousView) window.scrollTo?.(0, 0);
@@ -899,6 +904,49 @@
     if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan Another Book' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
+  const cameraPermissionToggle = $('camera-permission-toggle');
+  const cameraPermissionPanel = $('camera-permission-panel');
+  const cameraPermissionTitle = $('camera-permission-title');
+  const cameraPermissionClose = $('camera-permission-close');
+  let cameraPermissionState = null;
+  let cameraPermissionRequest = 0;
+  let cameraRequestDenied = false;
+  function showCameraPermissionPanel(kind) {
+    if (kind) {
+      cameraPermissionTitle.textContent = kind === 'denied' ? 'Camera access denied' : 'Repeated camera prompts';
+      cameraPermissionPanel.classList.toggle('is-denied', kind === 'denied');
+    }
+    cameraPermissionPanel.hidden = !kind;
+    cameraPermissionClose.hidden = !kind;
+    cameraPermissionToggle.setAttribute('aria-expanded', String(kind === 'prompt'));
+  }
+  function setCameraPermissionHelp(state, { reopen = false } = {}) {
+    cameraPermissionRequest++;
+    if (state === 'granted') cameraRequestDenied = false;
+    if (state === cameraPermissionState && !reopen) return;
+    cameraPermissionState = state;
+    cameraPermissionToggle.hidden = state !== 'prompt';
+    showCameraPermissionPanel(state === 'denied' ? 'denied' : undefined);
+  }
+  async function refreshCameraPermission() {
+    if (!isIOS || !libraryConnected || mainView !== 'scan') return;
+    const request = ++cameraPermissionRequest;
+    let permission;
+    try { permission = await window.navigator.permissions?.query({ name: 'camera' }); }
+    catch { /* Camera permission queries are unavailable in some browsers. */ }
+    if (request !== cameraPermissionRequest) return;
+    const state = permission?.state;
+    // iOS can still report "prompt" after a live camera request was denied.
+    setCameraPermissionHelp(cameraRequestDenied && state !== 'granted' ? 'denied' : state);
+  }
+  cameraPermissionToggle.addEventListener('click', () => {
+    showCameraPermissionPanel('prompt');
+  });
+  cameraPermissionClose.addEventListener('click', () => {
+    showCameraPermissionPanel();
+    const returnFocus = cameraPermissionState === 'denied' ? $('scan-start') : cameraPermissionToggle;
+    returnFocus.focus?.({ preventScroll: true });
+  });
   function setCameraOpen(open, frozen = false) {
     cameraOpen = open;
     cameraFrozen = frozen;
@@ -935,9 +983,21 @@
           $('check-status').textContent = value;
         }
       });
-      if (scanId === checkSequence) $('check-preview').classList.remove('loading');
+      if (scanId === checkSequence) {
+        $('check-preview').classList.remove('loading');
+        if (isIOS) setCameraPermissionHelp('granted');
+      }
     } catch (error) {
-      if (scanId === checkSequence && !$('check-camera').hidden) { $('check-preview').classList.remove('loading'); $('check-status').textContent = message(error); }
+      if (scanId !== checkSequence || $('check-camera').hidden) return;
+      $('check-preview').classList.remove('loading');
+      if (isIOS && error.name === 'NotAllowedError') {
+        cameraRequestDenied = true;
+        setCameraOpen(false);
+        setCameraPermissionHelp('denied', { reopen: true });
+        $('check-announcement').textContent = cameraPermissionTitle.textContent;
+      } else {
+        $('check-status').textContent = message(error);
+      }
     }
   }
   $('scan-start').addEventListener('click', () => {
@@ -945,7 +1005,11 @@
     return cameraOpen ? closeCheckScanner() : startCheckScanner();
   });
   document.addEventListener?.('visibilitychange', () => {
-    if (!document.hidden) { checkSessionExpiry(); return; }
+    if (!document.hidden) {
+      checkSessionExpiry();
+      refreshCameraPermission();
+      return;
+    }
     if ($('check-camera').hidden) return;
     if (cameraOpen) {
       checkSequence++;
