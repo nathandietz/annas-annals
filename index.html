@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=shared-styles-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=shared-components-2" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -42,7 +42,9 @@
       <tr class="book-row">
         <td>
           <div class="book-cover list-cover" aria-hidden="true"></div>
-          <button class="book-title-button" type="button">Book title</button>
+          <button class="plain-button book-title-button" type="button">
+            Book title
+          </button>
           <div class="duplicate-reason" hidden></div>
         </td>
         <td data-book="author"></td>
@@ -63,12 +65,12 @@
       </tr>
     </template>
     <template id="book-card-template">
-      <article class="book">
+      <article class="stack book">
         <div class="book-content">
           <div class="book-cover card-cover" aria-hidden="true"></div>
-          <div class="book-details">
+          <div class="wrap-text book-details">
             <h3>
-              <button class="book-title-button" type="button">
+              <button class="plain-button book-title-button" type="button">
                 Book title
               </button>
             </h3>
@@ -81,9 +83,9 @@
         <p class="hint" hidden>
           This book needs an ID before it can be edited.
         </p>
-        <div class="book-actions">
+        <div class="button-row book-actions">
           <button
-            class="secondary book-edit"
+            class="icon-control secondary book-edit"
             type="button"
             data-edit-book
             title="Edit details"
@@ -96,21 +98,24 @@
     </template>
     <template id="owned-edition-template">
       <div class="owned-edition">
-        <button class="owned-book quiet-button" type="button">
+        <button
+          class="wrap-text plain-button control-row owned-book quiet-button"
+          type="button"
+        >
           <span class="book-cover" aria-hidden="true"> </span>
           <span>
             <strong>Book title</strong>
-            <small data-book="author"></small>
-            <small data-book="edition"></small>
+            <small class="small-text muted" data-book="author"></small>
+            <small class="small-text muted" data-book="edition"></small>
           </span>
         </button>
-        <p class="owned-shelf"></p>
+        <p class="wrap-text owned-shelf"></p>
       </div>
     </template>
     <template id="lookup-suggestion-template">
-      <div class="lookup-suggestion">
+      <div class="wrap-text lookup-suggestion">
         <p></p>
-        <p class="lookup-source"></p>
+        <p class="muted lookup-source"></p>
         <button class="secondary" type="button">Use suggestion</button>
       </div>
     </template>
@@ -173,7 +178,7 @@
           <span class="material-symbol" aria-hidden="true">book_2</span>
           <h1><a id="library-link" href="#connect">No Connected Library</a></h1>
         </div>
-        <p id="header-meta" class="header-meta" hidden>
+        <p id="header-meta" class="muted wrap-text header-meta" hidden>
           <span id="library-count" hidden></span>
           <span id="app-update-feedback" role="status"></span>
           <span id="status" role="status" aria-live="polite"></span>
@@ -183,24 +188,36 @@
           class="control-row mode-toggle"
           aria-label="Main view"
         >
-          <button id="mode-scan" type="button">
+          <button
+            class="muted plain-button control-row"
+            id="mode-scan"
+            type="button"
+          >
             <span class="material-symbol" aria-hidden="true"
               >barcode_scanner</span
             >Check
           </button>
-          <button id="mode-library" type="button">
+          <button
+            class="muted plain-button control-row"
+            id="mode-library"
+            type="button"
+          >
             <span class="material-symbol" aria-hidden="true">book_2</span
             >Library
           </button>
-          <button id="settings-open" type="button">
+          <button
+            class="muted plain-button control-row"
+            id="settings-open"
+            type="button"
+          >
             <span class="material-symbol" aria-hidden="true">settings</span
             >Settings
           </button>
         </nav>
       </header>
-      <section id="scan-view" aria-label="Check a book" hidden>
+      <section class="stack" id="scan-view" aria-label="Check a book" hidden>
         <div id="check-home">
-          <h2 class="page-title">Do I own This?</h2>
+          <h2 class="wrap-text page-title">Do I own This?</h2>
           <div id="check-stage" class="check-preview-frame">
             <div class="scanner-mark" aria-hidden="true">
               <!-- EAN-13 modules for Fahrenheit 451, ISBN 9780743247221. -->
@@ -224,6 +241,7 @@
               </div>
             </div>
             <button
+              class="plain-button"
               id="check-preview-isbn"
               type="button"
               title="Copy ISBN"
@@ -231,11 +249,11 @@
             ></button>
             <div
               id="camera-permission-panel"
-              class="camera-permission-panel"
+              class="stack camera-permission-panel"
               hidden
             >
               <h3 id="camera-permission-title">Repeated camera prompts</h3>
-              <p class="camera-permission-copy">
+              <p class="small-text camera-permission-copy">
                 <span id="camera-permission-copy-ios" hidden>
                   Open this site <strong>in Safari</strong> not the PWA. Tap the
                   <strong>Page Menu</strong> and choose
@@ -263,7 +281,7 @@
             </div>
             <button
               id="camera-permission-close"
-              class="camera-permission-close"
+              class="round-button icon-control plain-button camera-permission-close"
               type="button"
               aria-label="Close camera alert"
               hidden
@@ -274,33 +292,39 @@
         <div id="scan-controls">
           <button
             id="scan-start"
-            class="check-primary connect-button"
+            class="control-row check-primary connect-button"
             type="button"
             aria-controls="check-camera"
             aria-expanded="false"
           >
             <span id="scan-start-title">Connect Google Sheet</span>
-            <span id="scan-start-subtitle" class="connect-subtitle"
+            <span id="scan-start-subtitle" class="small-text connect-subtitle"
               >Choose a spreadsheet from Google Drive.</span
             >
           </button>
           <section
             id="check-result"
-            class="panel check-result"
+            class="wrap-text panel check-result"
             aria-labelledby="check-result-title"
             hidden
           >
             <h3 id="check-result-title" tabindex="-1">ISBN check</h3>
-            <p id="check-result-detail" class="check-result-detail"></p>
-            <p id="check-title-status" class="check-title-status" hidden></p>
+            <p id="check-result-detail" class="muted check-result-detail"></p>
+            <p
+              id="check-title-status"
+              class="small-text muted check-title-status"
+              hidden
+            ></p>
             <div id="owned-editions" class="owned-editions" hidden>
-              <h3 id="owned-editions-title">Editions you own</h3>
+              <h3 class="small-text muted" id="owned-editions-title">
+                Editions you own
+              </h3>
               <div id="owned-edition-list"></div>
             </div>
             <div id="check-result-actions" class="check-result-actions" hidden>
               <button
                 id="check-add-edition"
-                class="check-primary"
+                class="control-row check-primary"
                 data-add-edition
                 type="button"
                 hidden
@@ -309,15 +333,15 @@
               </button>
               <p
                 id="check-save-status"
-                class="check-save-status"
+                class="small-text muted check-save-status"
                 role="status"
               ></p>
             </div>
           </section>
-          <div class="scan-options">
+          <div class="button-row scan-options">
             <button
               id="check-isbn-open"
-              class="quiet-button"
+              class="plain-button quiet-button"
               type="button"
               aria-controls="check-isbn-form"
               aria-expanded="false"
@@ -327,7 +351,7 @@
             </button>
             <button
               id="check-photo-open"
-              class="quiet-button"
+              class="plain-button quiet-button"
               type="button"
               disabled
             >
@@ -336,7 +360,7 @@
             <input id="check-photo" type="file" accept="image/*" hidden />
           </div>
           <form id="check-isbn-form" hidden>
-            <label for="check-isbn">ISBN</label>
+            <label class="wide-field" for="check-isbn">ISBN</label>
             <input
               id="check-isbn"
               name="isbn"
@@ -346,10 +370,18 @@
               required
             />
             <button type="submit">Check ISBN</button>
-            <button id="check-isbn-cancel" class="quiet-button" type="button">
+            <button
+              id="check-isbn-cancel"
+              class="plain-button quiet-button"
+              type="button"
+            >
               Cancel
             </button>
-            <p id="check-isbn-error" role="status"></p>
+            <p
+              class="scan-feedback muted wide-field"
+              id="check-isbn-error"
+              role="status"
+            ></p>
           </form>
           <p id="check-guidance" class="hint">
             Keep the entire barcode in view, including blank space at both ends.
@@ -357,7 +389,7 @@
           </p>
           <button
             id="camera-permission-toggle"
-            class="quiet-button camera-permission-toggle"
+            class="plain-button quiet-button camera-permission-toggle"
             type="button"
             aria-controls="camera-permission-panel"
             aria-expanded="false"
@@ -365,17 +397,23 @@
           >
             Fix Repeated Camera Access Prompts
           </button>
-          <p id="check-status" role="status"></p>
-          <p id="check-photo-status" role="status"></p>
+          <p class="scan-feedback muted" id="check-status" role="status"></p>
+          <p
+            class="scan-feedback muted"
+            id="check-photo-status"
+            role="status"
+          ></p>
         </div>
       </section>
       <section id="library" aria-labelledby="library-title" hidden>
-        <h2 id="library-title" class="page-title">Library</h2>
-        <div class="toolbar">
+        <h2 id="library-title" class="wrap-text page-title">Library</h2>
+        <div class="stack toolbar">
           <div class="control-row library-tools">
             <div id="library-search" class="control-row catalog-search">
               <search class="search-wrap">
-                <span class="material-symbol" aria-hidden="true">search</span>
+                <span class="material-symbol muted" aria-hidden="true"
+                  >search</span
+                >
                 <input
                   id="search"
                   type="search"
@@ -386,7 +424,7 @@
                 />
                 <button
                   id="library-search-clear"
-                  class="search-clear"
+                  class="muted icon-control plain-button search-clear"
                   type="button"
                   aria-label="Clear search"
                   hidden
@@ -394,7 +432,7 @@
               </search>
               <button
                 id="add"
-                class="quiet-button catalog-add"
+                class="plain-button quiet-button catalog-add"
                 type="button"
                 aria-label="Add book"
                 title="Add book"
@@ -410,9 +448,19 @@
               aria-label="Catalog view"
               hidden
             >
-              <button id="view-card" type="button" aria-pressed="true">
+              <button
+                class="plain-button"
+                id="view-card"
+                type="button"
+                aria-pressed="true"
+              >
                 Cards</button
-              ><button id="view-list" type="button" aria-pressed="false">
+              ><button
+                class="plain-button"
+                id="view-list"
+                type="button"
+                aria-pressed="false"
+              >
                 List
               </button>
             </div>
@@ -421,7 +469,7 @@
             All books
           </button>
         </div>
-        <div class="mobile-sort">
+        <div class="control-row mobile-sort">
           <label for="library-sort">Sort by</label
           ><select id="library-sort" disabled>
             <option value="">Recently added</option>
@@ -434,10 +482,10 @@
           <button
             type="button"
             id="signin"
-            class="check-primary connect-button"
+            class="control-row check-primary connect-button"
           >
             <span id="signin-title">Connect Google Sheet</span>
-            <span id="signin-subtitle" class="connect-subtitle"
+            <span id="signin-subtitle" class="small-text connect-subtitle"
               >Sign in to Google Google Drive.</span
             >
           </button>
@@ -470,56 +518,56 @@
           </section>
         </section>
         <div id="catalog-content" hidden>
-          <p id="library-empty" class="empty-state" hidden></p>
+          <p id="library-empty" class="muted empty-state" hidden></p>
           <div id="books" class="books"></div>
           <table id="catalog-table" class="catalog-table" hidden>
             <thead>
               <tr>
                 <th scope="col" data-sort="title">
-                  <button class="sort-button" type="button">
+                  <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Title</span>
                     <span
-                      class="material-symbol sort-indicator"
+                      class="muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
                   </button>
                 </th>
                 <th scope="col" data-sort="author">
-                  <button class="sort-button" type="button">
+                  <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Author</span>
                     <span
-                      class="material-symbol sort-indicator"
+                      class="muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
                   </button>
                 </th>
                 <th scope="col" data-sort="publisher">
-                  <button class="sort-button" type="button">
+                  <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Publisher</span>
                     <span
-                      class="material-symbol sort-indicator"
+                      class="muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
                   </button>
                 </th>
                 <th scope="col" data-sort="category">
-                  <button class="sort-button" type="button">
+                  <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Category</span>
                     <span
-                      class="material-symbol sort-indicator"
+                      class="muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
                   </button>
                 </th>
                 <th scope="col" data-sort="shelf_location">
-                  <button class="sort-button" type="button">
+                  <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Location</span>
                     <span
-                      class="material-symbol sort-indicator"
+                      class="muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -533,7 +581,7 @@
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
-        <h2 id="settings-title" class="page-title">Settings</h2>
+        <h2 id="settings-title" class="wrap-text page-title">Settings</h2>
         <section class="settings-group" aria-labelledby="app-title">
           <h3 id="app-title">App</h3>
           <p class="hint">Check for updates and reload the app.</p>
@@ -547,7 +595,7 @@
           aria-labelledby="connection-title"
         >
           <h3 id="connection-title">Library Connection</h3>
-          <div class="settings-action-row">
+          <div class="button-row settings-action-row">
             <button type="button" id="new-library" class="secondary" disabled>
               Create New Library
             </button>
@@ -555,7 +603,7 @@
               Choose Different Library
             </button>
           </div>
-          <div class="settings-action-row">
+          <div class="button-row settings-action-row">
             <button type="button" id="disconnect" class="secondary" disabled>
               Disconnect Session
             </button>
@@ -596,7 +644,7 @@
           aria-labelledby="tools-title"
         >
           <h3 id="tools-title">Library tools</h3>
-          <div class="settings-action-row">
+          <div class="button-row settings-action-row">
             <button
               id="duplicates-toggle"
               class="secondary"
@@ -614,7 +662,7 @@
               Update library
             </button>
           </div>
-          <div id="transfer-actions" class="settings-action-row">
+          <div id="transfer-actions" class="button-row settings-action-row">
             <button type="button" id="import-open" class="secondary" disabled>
               Import CSV</button
             ><button type="button" id="export-csv" class="secondary" disabled>
@@ -666,7 +714,7 @@
         aria-describedby="upgrade-description"
       >
         <h2 id="upgrade-title">Update library</h2>
-        <p id="upgrade-description">
+        <p class="muted" id="upgrade-description">
           The update will make these changes to your Sheet:
         </p>
         <ul id="upgrade-columns"></ul>
@@ -682,14 +730,14 @@
         </div>
       </dialog>
       <dialog id="editor" aria-labelledby="editor-title">
-        <form id="book-form">
+        <form class="stack" id="book-form">
           <div class="control-row dialog-header">
             <button type="button" id="close-editor" class="secondary" hidden>
               ‹ Library
             </button>
             <button
               id="cancel-edit"
-              class="secondary"
+              class="round-button icon-control secondary"
               type="button"
               aria-label="Cancel"
               hidden
@@ -700,14 +748,24 @@
             </button>
             <h2 id="editor-title" tabindex="-1">Add a book</h2>
             <button id="edit-from-details" type="button" hidden>Edit</button>
-            <button id="save" type="submit" disabled>
+            <button
+              class="round-button icon-control"
+              id="save"
+              type="submit"
+              disabled
+            >
               <span id="save-label" class="visually-hidden">Save</span>
               <span id="save-icon" class="material-symbol" aria-hidden="true"
                 >check</span
               >
             </button>
           </div>
-          <p id="form-status" role="status" aria-live="polite"></p>
+          <p
+            class="wrap-text"
+            id="form-status"
+            role="status"
+            aria-live="polite"
+          ></p>
           <div class="editor-body" id="editor-body">
             <div id="book-intro" class="book-intro">
               <div
@@ -716,9 +774,11 @@
                 aria-hidden="true"
               ></div>
               <div id="book-details-heading" hidden>
-                <h3 id="book-details-title" tabindex="-1">Book title</h3>
-                <p id="book-details-author"></p>
-                <p id="book-details-summary"></p>
+                <h3 class="wrap-text" id="book-details-title" tabindex="-1">
+                  Book title
+                </h3>
+                <p class="wrap-text" id="book-details-author"></p>
+                <p class="muted wrap-text" id="book-details-summary"></p>
               </div>
               <div id="book-primary-fields" class="book-fields">
                 <label class="wide-field"
@@ -766,7 +826,7 @@
                 hidden
               >
                 <h3>Description</h3>
-                <p id="book-details-description"></p>
+                <p class="wrap-text" id="book-details-description"></p>
               </section>
               <section
                 id="book-edition-section"
@@ -890,8 +950,8 @@
           </div>
         </form>
       </dialog>
-      <footer class="app-footer">
-        <nav class="policy-links" aria-label="App policies">
+      <footer class="muted app-footer">
+        <nav class="button-row policy-links" aria-label="App policies">
           <a href="privacy.html">Privacy Policy</a>
           <a href="terms.html">Terms of Service</a>
         </nav>
@@ -899,7 +959,7 @@
     </main>
     <button
       id="scroll-top"
-      class="scroll-top"
+      class="round-button icon-control scroll-top"
       type="button"
       aria-label="Scroll to top"
       title="Scroll to top"

@@ -33,7 +33,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   }
   await new Promise(resolve => setImmediate(resolve));
   const card = element('books').children[0];
-  const edit = card.children.find(child => child.className === 'book-actions').children.find(child => child.className.includes('book-edit'));
+  const edit = card.children.find(child => child.classList.contains('book-actions')).children.find(child => child.className.includes('book-edit'));
   assert.ok(edit);
   edit.onclick({ stopPropagation() {} });
   return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
@@ -318,7 +318,7 @@ test('cards show identification and shelf information while details retain the o
   const f = await fixture({
     initialRow: ['id-1','9780306406157','Original','Author','English','Notes','2026-01-01','Publisher','1991','Top shelf','Fiction','Description','Series','2','240','2026-01-01']
   });
-  const details = f.element('books').children[0].children[0].children.find(child => child.className === 'book-details');
+  const details = f.element('books').children[0].children[0].children.find(child => child.classList.contains('book-details'));
   assert.deepEqual(details.children.filter(child => !child.hidden).map(child => child.textContent), ['Original','Author','Series · Vol. 2','Top shelf']);
   f.element('books').children[0].onclick();
   assert.equal(f.form.elements.publisher.value, 'Publisher');
@@ -454,7 +454,7 @@ test('adding a book clears the scan result and shows the new book first', async 
   f.form.elements.isbn.value = '9780140328721';
   await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
   assert.equal(f.element('check-result').hidden, true);
-  const title = f.element('books').children[0].children[0].children.find(child => child.className === 'book-details').children[0];
+  const title = f.element('books').children[0].children[0].children.find(child => child.classList.contains('book-details')).children[0];
   assert.equal(title.children[0].textContent, 'New arrival');
 });
 
