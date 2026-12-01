@@ -2,11 +2,6 @@
 (() => {
   const $ = id => document.getElementById(id);
   const cloneTemplate = name => $(name + '-template').content.cloneNode(true);
-  const searchControls = cloneTemplate('catalog-search');
-  searchControls.querySelector('input').id = 'search';
-  searchControls.querySelector('.catalog-add').id = 'add';
-  searchControls.querySelector('.search-clear').id = 'library-search-clear';
-  $('library-search').append(searchControls);
   const addBookButton = $('add');
   let lastLibrarySearch = '';
   function setSearchText(value) {
@@ -29,11 +24,23 @@
     const toolbar = document.querySelector('.toolbar');
     if (toolbar) new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-height', toolbar.offsetHeight + 'px')).observe(toolbar);
   }
+
+  // Google Sheets columns
   const scope = 'https://www.googleapis.com/auth/drive.file';
   const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at'];
   const preferredHeaders = ['title', 'author', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
+  const bookValuesPath = '/values/' + encodeURIComponent("'Books'!A:ZZ");
   let sheetHeaders = [], headerFrozen = false;
-  function column(index) { let n = index + 1, out = ''; while (n) { n--; out = String.fromCharCode(65 + n % 26) + out; n = Math.floor(n / 26); } return out; }
+  function column(index) {
+    let number = index + 1;
+    let letters = '';
+    while (number > 0) {
+      number--;
+      letters = String.fromCharCode(65 + number % 26) + letters;
+      number = Math.floor(number / 26);
+    }
+    return letters;
+  }
   function readHeaders(row) {
     const names = row || [];
     const positions = new Map();
@@ -46,7 +53,14 @@
   function missingHeaders() { return headers.filter(key => !sheetHeaders.includes(key)); }
   function desiredOrder(names) { return [...preferredHeaders.filter(key => names.includes(key)), ...names.filter(key => !headers.includes(key))]; }
   function needsUpdate() { return !headerFrozen || missingHeaders().length > 0 || JSON.stringify(sheetHeaders) !== JSON.stringify(desiredOrder(sheetHeaders)); }
-  function record(row, names) { return Object.fromEntries(headers.map(key => [key, names.indexOf(key) < 0 ? '' : String(row[names.indexOf(key)] ?? '')])); }
+  function record(row, names) {
+    return Object.fromEntries(headers.map(key => {
+      const index = names.indexOf(key);
+      return [key, index < 0 ? '' : String(row[index] ?? '')];
+    }));
+  }
+
+  // Saved preferences and session state
   const storageKey = 'annas-annals-sheet-id';
   const sheetNameKey = 'annas-annals-sheet-name';
   const sessionKey = 'annas-annals-google-session';
@@ -80,8 +94,7 @@
   $('remember-google-account').checked = remembersGoogleAccount();
   const scanner = createLibraryScanner();
   const checkScanner = createLibraryScanner('check-qr-reader');
-  const scanGuidance = 'Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.';
-  $('check-guidance').textContent = scanGuidance;
+  const scanGuidance = $('check-guidance').textContent.trim().replace(/\s+/g, ' ');
   const compactLayout = window.matchMedia?.('(max-width: 700px)');
   let mainView = compactLayout?.matches ? 'scan' : 'library', libraryConnected = false, canEdit = false, checkSequence = 0;
   let showEditingTools = false;
@@ -118,6 +131,8 @@
   }
   const formStatus = message => { $('form-status').textContent = message; };
   function message(error) { return error?.message || 'Something went wrong. Please try again.'; }
+
+  // Library connection and session
   function updateConnect() {
     const title = reconnecting ? 'Reconnecting…' : rememberedSheet ? 'Reconnect to ' + (rememberedSheetName || 'Google Sheet') : 'Connect Google Sheet';
     const subtitle = reconnecting ? 'Opening your Google Sheet.' : sessionExpired ? 'Google authorization expired.'
@@ -243,6 +258,7 @@
     link.setAttribute('href', '#connect');
     for (const attribute of ['target', 'rel', 'title']) link.removeAttribute(attribute);
     $('books').replaceChildren();
+    $('catalog-rows').replaceChildren();
     importReading++;
     for (const id of ['editor', 'import-dialog', 'upgrade-dialog', 'new-library-dialog']) {
       const dialog = $(id);
@@ -302,6 +318,8 @@
       sessionExpiryTimer = setTimeout(checkSessionExpiry, Math.max(0, sessionExpiresAt - Date.now()));
     }
   }
+
+  // Catalog data and refresh
   async function api(path, options = {}, { id = sheetId, accessToken = token } = {}) {
     const usesActiveSession = accessToken === token;
     if (usesActiveSession) checkSessionExpiry();
@@ -317,7 +335,7 @@
   }
   async function loadCatalog(target) {
     const [data, spreadsheet] = await Promise.all([
-      api('/values/' + encodeURIComponent("'Books'!A:ZZ"), undefined, target),
+      api(bookValuesPath, undefined, target),
       api('?fields=properties(title),sheets(properties(title,gridProperties(frozenRowCount)))', undefined, target)
     ]);
     const rows = data.values || [];
@@ -340,7 +358,7 @@
     try { sessionStorage.setItem(cacheKey, JSON.stringify({ sheetId, title: catalog.title, books, updatedAt, sheetHeaders, headerFrozen })); } catch {}
     updateLibraryTools();
     updateLibraryCount();
-    render();
+    renderCatalog();
   }
   function showCatalogUpdated(updatedAt) {
     status('Updated at ' + catalogUpdateTime.format(updatedAt).toLowerCase());
@@ -469,106 +487,167 @@
     }, { passive: true });
     window.addEventListener('touchcancel', resetPull, { passive: true });
   }
+
+  // Catalog search, sorting, and display
   function catalogSearch(query) {
     const isbnQuery = query.replace(/[\s-]/g, '');
     return book => [book.title, book.author, book.isbn, book.shelf_location, book.category, book.series_name, book.description]
       .some(value => value.toLocaleLowerCase().includes(query))
       || Boolean(isbnQuery && book.isbn.toLocaleLowerCase().replace(/[\s-]/g, '').includes(isbnQuery));
   }
-  function render() {
+  function collectDuplicateReasons() {
+    const reasons = new Map();
+    if (!duplicatesMode) return reasons;
+
+    for (const group of findDuplicateGroups(books, normalizeIsbn)) {
+      for (const book of group.books) {
+        if (!reasons.has(book)) reasons.set(book, []);
+        reasons.get(book).push(group.reason);
+      }
+    }
+    return reasons;
+  }
+
+  function compareBooks(leftBook, rightBook, field, direction) {
+    const left = leftBook[field].trim();
+    const right = rightBook[field].trim();
+    if (!left && !right) return 0;
+    if (!left) return 1;
+    if (!right) return -1;
+    return direction * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  const sortHeaders = $('catalog-table').querySelectorAll('[data-sort]');
+  for (const cell of sortHeaders) {
+    const field = cell.getAttribute('data-sort');
+    cell.querySelector('button').addEventListener('click', () => {
+      sortDirection = sortField === field ? -sortDirection : 1;
+      sortField = field;
+      renderCatalog();
+    });
+  }
+
+  function updateCatalogSortHeaders() {
+    for (const cell of sortHeaders) {
+      const button = cell.querySelector('button');
+      const label = button.querySelector('[data-sort-label]').textContent;
+      const active = cell.getAttribute('data-sort') === sortField;
+      if (active) cell.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
+      else cell.removeAttribute('aria-sort');
+      const nextDirection = active && sortDirection === 1 ? 'descending' : 'ascending';
+      button.setAttribute('aria-label', 'Sort by ' + label + ', ' + nextDirection);
+    }
+  }
+
+  function createCatalogEntry(book, list, duplicateReasons) {
+    const entry = cloneTemplate(list ? 'book-row' : 'book-card').firstElementChild;
+    entry.querySelector('.book-cover').hidden = !showFallbackCovers;
+    entry.addEventListener('click', () => showDetails(book));
+    const title = entry.querySelector('.book-title-button');
+    title.textContent = book.title;
+    if (!list) entry.querySelector('h3').hidden = !book.title;
+    title.addEventListener('click', event => {
+      event.stopPropagation();
+      showDetails(book);
+    });
+    const series = [book.series_name, book.volume_number ? 'Vol. ' + book.volume_number : ''].filter(Boolean).join(' · ');
+    for (const slot of entry.querySelectorAll('[data-book]')) {
+      const field = slot.getAttribute('data-book');
+      const value = field === 'series' ? series : book[field];
+      slot.textContent = value || (list ? '—' : '');
+      slot.hidden = !list && !value;
+    }
+    const reason = entry.querySelector('.duplicate-reason');
+    reason.hidden = !duplicateReasons;
+    if (duplicateReasons) reason.textContent = duplicateReasons.join(' · ');
+
+    const edit = entry.querySelector('[data-edit-book]');
+    edit.hidden = !canEdit;
+    edit.setAttribute('aria-label', (book.id ? 'Edit ' : 'Assign ID to ') + book.title);
+    if (!book.id) {
+      edit.textContent = 'Assign ID';
+      edit.classList.remove('icon-button');
+      if (list) edit.title = 'Assign ID';
+      else entry.querySelector('.hint').hidden = false;
+    }
+    edit.addEventListener('click', event => {
+      event.stopPropagation();
+      if (book.id) openEditor(book);
+      else assignBookId(book, edit);
+    });
+    return entry;
+  }
+
+  function renderCatalog() {
     $('duplicates-toggle').setAttribute('aria-pressed', String(duplicatesMode));
     $('all-books').hidden = !duplicatesMode;
-    const duplicateReasons = new Map();
-    if (duplicatesMode) for (const group of findDuplicateGroups(books, normalizeIsbn)) for (const book of group.books) {
-      if (!duplicateReasons.has(book)) duplicateReasons.set(book, []);
-      duplicateReasons.get(book).push(group.reason);
-    }
+    const duplicateReasons = collectDuplicateReasons();
     lastLibrarySearch = $('search').value;
     const query = lastLibrarySearch.trim().toLocaleLowerCase();
     const matchesSearch = catalogSearch(query);
     const filtered = books.filter(book => (!duplicatesMode || duplicateReasons.has(book)) && matchesSearch(book));
-    const compact = compactLayout?.matches;
-    const layout = compact ? 'card' : viewMode;
-    const field = compact ? $('library-sort').value : layout === 'list' ? sortField : '';
-    if (field) filtered.sort((a, b) => {
-      const left = a[field].trim(), right = b[field].trim();
-      if (!left || !right) return left ? -1 : right ? 1 : 0;
-      return (compact ? 1 : sortDirection) * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
-    });
-    const container = $('books'); container.replaceChildren(); container.className = 'books view-' + layout;
-    for (const mode of ['card', 'list']) $('view-' + mode).setAttribute('aria-pressed', String(viewMode === mode));
-    const list = layout === 'list';
-    let entries = container;
-    if (list) {
-      const table = cloneTemplate('catalog-table').firstElementChild;
-      for (const cell of table.querySelectorAll('[data-sort]')) {
-        const field = cell.getAttribute('data-sort');
-        const button = cell.querySelector('button');
-        const label = button.querySelector('[data-sort-label]').textContent;
-        const active = sortField === field;
-        if (active) {
-          const direction = sortDirection === 1 ? 'ascending' : 'descending';
-          cell.setAttribute('aria-sort', direction);
-          button.querySelector('.sort-indicator').classList.add(direction);
-        }
-        button.setAttribute('aria-label', 'Sort by ' + label + (active && sortDirection === 1 ? ', descending' : ', ascending'));
-        button.addEventListener('click', () => {
-          sortDirection = sortField === field ? -sortDirection : 1;
-          sortField = field;
-          render();
-        });
-      }
-      entries = table.querySelector('tbody');
-      container.append(table);
-    }
-    for (const book of filtered) {
-      const entry = cloneTemplate(list ? 'book-row' : 'book-card').firstElementChild;
-      entry.querySelector('.book-cover').hidden = !showFallbackCovers;
-      entry.addEventListener('click', () => showDetails(book));
-      const title = entry.querySelector('.book-title-button');
-      title.textContent = book.title;
-      if (!list) entry.querySelector('h3').hidden = !book.title;
-      title.addEventListener('click', event => {
-        event.stopPropagation();
-        showDetails(book);
-      });
-      const series = [book.series_name, book.volume_number ? 'Vol. ' + book.volume_number : ''].filter(Boolean).join(' · ');
-      for (const slot of entry.querySelectorAll('[data-book]')) {
-        const field = slot.getAttribute('data-book');
-        const value = field === 'series' ? series : book[field];
-        slot.textContent = value || (list ? '—' : '');
-        slot.hidden = !list && !value;
-      }
-      const reason = entry.querySelector('.duplicate-reason');
-      reason.hidden = !duplicatesMode;
-      if (duplicatesMode) reason.textContent = duplicateReasons.get(book).join(' · ');
 
-      const edit = entry.querySelector('[data-edit-book]');
-      edit.hidden = !canEdit;
-      edit.setAttribute('aria-label', (book.id ? 'Edit ' : 'Assign ID to ') + book.title);
-      if (!book.id) {
-        edit.textContent = 'Assign ID';
-        edit.classList.remove('icon-button');
-        if (list) edit.title = 'Assign ID';
-        else entry.querySelector('.hint').hidden = false;
-      }
-      edit.addEventListener('click', event => {
-        event.stopPropagation();
-        if (book.id) openEditor(book);
-        else assignBookId(book, edit);
-      });
-      entries.append(entry);
+    const compact = compactLayout?.matches;
+    const list = !compact && viewMode === 'list';
+    const field = compact ? $('library-sort').value : list ? sortField : '';
+    if (field) {
+      const direction = compact ? 1 : sortDirection;
+      filtered.sort((left, right) => compareBooks(left, right, field, direction));
     }
+
+    const cards = $('books');
+    const rows = $('catalog-rows');
+    cards.hidden = list;
+    $('catalog-table').hidden = !list;
+    if (list) updateCatalogSortHeaders();
+    for (const mode of ['card', 'list']) {
+      $('view-' + mode).setAttribute('aria-pressed', String(viewMode === mode));
+    }
+    cards.replaceChildren();
+    rows.replaceChildren();
+    const container = list ? rows : cards;
+    for (const book of filtered) {
+      container.append(createCatalogEntry(book, list, duplicateReasons.get(book)));
+    }
+
     const empty = $('library-empty');
     empty.hidden = filtered.length > 0;
-    empty.textContent = query ? 'No books match your search. Try a different title, author, or keyword.' : duplicatesMode ? 'No duplicates found.' : 'Your library is empty.';
+    if (query) empty.textContent = 'No books match your search. Try a different title, author, or keyword.';
+    else empty.textContent = duplicatesMode ? 'No duplicates found.' : 'Your library is empty.';
   }
 
+  $('search').addEventListener('input', () => {
+    setSearchText($('search').value);
+    renderCatalog();
+  });
+  $('library-search-clear').addEventListener('click', () => {
+    setSearchText('');
+    renderCatalog();
+    $('search').focus?.();
+  });
+  $('duplicates-toggle').addEventListener('click', () => {
+    duplicatesMode = true;
+    setMainView('library');
+    renderCatalog();
+  });
+  $('all-books').addEventListener('click', () => {
+    duplicatesMode = false;
+    renderCatalog();
+  });
+  for (const mode of ['card', 'list']) {
+    $('view-' + mode).addEventListener('click', () => {
+      viewMode = mode;
+      try { localStorage.setItem('annas-annals-view', mode); } catch {}
+      renderCatalog();
+    });
+  }
+  $('library-sort').addEventListener('change', renderCatalog);
+  compactLayout?.addEventListener?.('change', renderCatalog);
   $('show-fallback-covers').addEventListener('change', () => {
     showFallbackCovers = $('show-fallback-covers').checked;
     try { localStorage.setItem(fallbackCoverStorageKey, String(showFallbackCovers)); } catch {}
     if ($('editor').open) updateBookCover();
-    render();
+    renderCatalog();
   });
   updateAppButton.addEventListener('click', async () => {
     updateAppButton.disabled = true;
@@ -621,7 +700,7 @@
       }
       updateCheckActions();
       updateLibraryTools();
-      render();
+      renderCatalog();
     } catch {
       if (sheetId === currentSheet && token === currentToken) status('Could not check editing access. You can still browse and scan.');
     } finally {
@@ -634,6 +713,8 @@
       }
     }
   }
+
+  // Main navigation
   function setMainView(view) {
     const previousView = mainView;
     mainView = view;
@@ -653,13 +734,26 @@
     } else {
       refreshCameraPermission();
     }
-    if (libraryConnected && view === 'library' && lastLibrarySearch !== $('search').value) render();
+    if (libraryConnected && view === 'library' && lastLibrarySearch !== $('search').value) renderCatalog();
     if (view !== previousView) window.scrollTo?.(0, 0);
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
+
+  // ISBN checks and scanner controls
   const previewIsbn = $('check-preview-isbn');
-  let cameraOpen = false, cameraFrozen = false, resultAdd, copyFeedbackTimer;
+  const checkResult = $('check-result');
+  const checkResultTitle = $('check-result-title');
+  const checkResultDetail = $('check-result-detail');
+  const checkTitleStatus = $('check-title-status');
+  const checkResultActions = $('check-result-actions');
+  const addEditionButton = $('check-add-edition');
+  const checkSaveStatus = $('check-save-status');
+  const ownedEditions = $('owned-editions');
+  const ownedEditionList = $('owned-edition-list');
+  let cameraOpen = false, cameraFrozen = false, copyFeedbackTimer;
+  let saveCheckedEdition;
+  addEditionButton.addEventListener('click', () => saveCheckedEdition?.());
   previewIsbn.addEventListener('click', async () => {
     const isbn = previewIsbn.value;
     const sequence = checkSequence;
@@ -676,20 +770,35 @@
     previewIsbn.toggleAttribute('data-copied', copied);
     if (copied) copyFeedbackTimer = setTimeout(() => previewIsbn.removeAttribute('data-copied'), 1500);
   });
-  function showCheckResult(show) {
-    const result = $('check-result');
-    result.hidden = !show;
-    if (!show) {
-      result.replaceChildren();
-      resultAdd = undefined;
-      $('check-announcement').textContent = '';
-      clearTimeout(copyFeedbackTimer);
-      previewIsbn.removeAttribute('data-copied');
-      previewIsbn.hidden = true;
-      previewIsbn.value = '';
-      previewIsbn.textContent = '';
-    }
+  function clearCheckResult() {
+    checkResult.hidden = true;
+    checkResultTitle.textContent = '';
+    checkResultDetail.textContent = '';
+    checkTitleStatus.textContent = '';
+    checkTitleStatus.hidden = true;
+    checkTitleStatus.classList.remove('is-checking');
+    showOwnedEditions([]);
+    checkResultActions.hidden = true;
+    addEditionButton.hidden = true;
+    addEditionButton.disabled = false;
+    checkSaveStatus.textContent = '';
+    saveCheckedEdition = undefined;
+    $('check-announcement').textContent = '';
+    clearTimeout(copyFeedbackTimer);
+    previewIsbn.removeAttribute('data-copied');
+    previewIsbn.hidden = true;
+    previewIsbn.value = '';
+    previewIsbn.textContent = '';
     updateScanButton();
+  }
+
+  function showCheckResult(announcement) {
+    const firstResult = checkResult.hidden;
+    checkResult.hidden = false;
+    updateScanButton();
+    if (firstResult && !cameraFrozen) checkResultTitle.focus?.({ preventScroll: true });
+    const liveStatus = $('check-announcement');
+    if (liveStatus.textContent !== announcement) liveStatus.textContent = announcement;
   }
   function showIsbnForm(show) {
     $('check-isbn-form').hidden = !show;
@@ -700,7 +809,7 @@
   function resetOwnershipCheck() {
     checkSequence++;
     setCameraOpen(false);
-    showCheckResult(false);
+    clearCheckResult();
     showIsbnForm(false);
     $('check-photo-status').textContent = '';
   }
@@ -713,7 +822,7 @@
   $('check-isbn-open').addEventListener('click', async () => {
     const sequence = await closeCheckScanner();
     if (sequence === checkSequence && mainView === 'scan') {
-      showCheckResult(false);
+      clearCheckResult();
       showIsbnForm(true);
     }
   });
@@ -731,23 +840,15 @@
     }
     checkIsbn(isbn);
   });
-  $('search').addEventListener('input', () => {
-    setSearchText($('search').value);
-    render();
-  });
-  $('library-search-clear').addEventListener('click', () => {
-    setSearchText('');
-    render();
-    $('search').focus?.();
-  });
-  let editorGeneration = 0;
-  function showOwnedEditions(result, matchingBooks, { exact = false } = {}) {
-    if (!matchingBooks.length) return;
-    const editions = cloneTemplate('owned-editions').firstElementChild;
-    const heading = editions.querySelector('h3');
+  function showOwnedEditions(matchingBooks, { exact = false } = {}) {
+    ownedEditionList.replaceChildren();
+    ownedEditions.hidden = !matchingBooks.length;
+    if (ownedEditions.hidden) return;
+
+    const heading = $('owned-editions-title');
     heading.textContent = matchingBooks.length === 1 ? 'Edition you own' : 'Editions you own';
     heading.hidden = exact;
-    if (exact) editions.classList.add('exact-match');
+    ownedEditions.classList.toggle('exact-match', exact);
     for (const book of matchingBooks) {
       const edition = cloneTemplate('owned-edition').firstElementChild;
       const link = edition.querySelector('.owned-book');
@@ -763,42 +864,29 @@
       const shelf = edition.querySelector('.owned-shelf');
       shelf.textContent = book.shelf_location.trim();
       shelf.hidden = !shelf.textContent;
-      editions.append(edition);
+      ownedEditionList.append(edition);
     }
-    result.append(editions);
   }
 
   async function checkIsbn(value) {
     if (!libraryConnected) return;
     const sequence = ++checkSequence;
     const isbn = normalizeIsbn(value);
-    const result = $('check-result');
-    const [heading, detail, titleCheck, editions] = cloneTemplate('check-result').children;
     const isCurrent = () => sequence === checkSequence && mainView === 'scan';
-    showCheckResult(false);
+    clearCheckResult();
     showIsbnForm(false);
-    result.setAttribute('aria-labelledby', heading.id);
-    result.append(heading, detail, titleCheck, editions);
 
-    function reveal(announcement) {
-      const firstResult = result.hidden;
-      showCheckResult(true);
-      if (firstResult && !cameraFrozen) heading.focus?.({ preventScroll: true });
-      const liveStatus = $('check-announcement');
-      if (liveStatus.textContent !== announcement) liveStatus.textContent = announcement;
-    }
     function showExact(matches) {
-      heading.textContent = 'Match Found';
-      detail.textContent = 'Same ISBN in your library';
-      titleCheck.hidden = true;
-      editions.replaceChildren();
-      showOwnedEditions(editions, matches, { exact: true });
-      reveal('Match Found. You own this edition.');
+      checkResultTitle.textContent = 'Match Found';
+      checkResultDetail.textContent = 'Same ISBN in your library';
+      checkTitleStatus.hidden = true;
+      showOwnedEditions(matches, { exact: true });
+      showCheckResult('Match Found. You own this edition.');
     }
     if (!isbn) {
-      heading.textContent = 'Invalid ISBN';
-      detail.textContent = 'Enter a valid ISBN-10 or ISBN-13.';
-      reveal(heading.textContent);
+      checkResultTitle.textContent = 'Invalid ISBN';
+      checkResultDetail.textContent = 'Enter a valid ISBN-10 or ISBN-13.';
+      showCheckResult(checkResultTitle.textContent);
       return;
     }
     previewIsbn.value = isbn;
@@ -811,19 +899,19 @@
       return;
     }
 
-    const actions = cloneTemplate('check-actions').firstElementChild;
-    const add = actions.querySelector('[data-add-edition]');
-    const saveStatus = actions.querySelector('.check-save-status');
-    result.append(actions);
-    heading.textContent = 'Checking for a Match…';
-    detail.textContent = 'No matching ISBN in your library';
-    titleCheck.hidden = false;
-    let metadata, shownKind, saving = false, finished = false;
+    checkResultActions.hidden = false;
+    checkResultTitle.textContent = 'Checking for a Match…';
+    checkResultDetail.textContent = 'No matching ISBN in your library';
+    checkTitleStatus.hidden = false;
+    let metadata;
+    let shownKind;
+    let saving = false;
+    let finished = false;
     const graceTimer = setTimeout(() => {
       if (!isCurrent()) return;
-      titleCheck.textContent = 'Checking for the same title and author…';
-      titleCheck.classList.add('is-checking');
-      reveal([detail.textContent, titleCheck.textContent].join('. '));
+      checkTitleStatus.textContent = 'Checking for the same title and author…';
+      checkTitleStatus.classList.add('is-checking');
+      showCheckResult([checkResultDetail.textContent, checkTitleStatus.textContent].join('. '));
     }, 250);
 
     function publish(values) {
@@ -831,55 +919,53 @@
       clearTimeout(graceTimer);
       metadata = values;
       const match = matchBook(isbn, metadata, books);
-      titleCheck.classList.remove('is-checking');
+      checkTitleStatus.classList.remove('is-checking');
       if (match.kind === 'exact') {
         finished = true;
-        add.hidden = true;
-        resultAdd = undefined;
+        addEditionButton.hidden = true;
+        saveCheckedEdition = undefined;
         showExact(match.books);
         return;
       }
       const hasTitle = Boolean(metadata?.title?.trim());
-      heading.textContent = {
+      checkResultTitle.textContent = {
         possible: 'Possible Match Found',
         none: 'No Match Found',
         unknown: 'No ISBN Match Found'
       }[match.kind];
-      detail.textContent = {
+      checkResultDetail.textContent = {
         possible: match.books.some(book => normalizeIsbn(book.isbn))
           ? 'Same title and author, different ISBN'
           : 'Same title and author, no valid ISBN on file',
         none: 'No match by ISBN or by title and author',
         unknown: 'No matching ISBN. Couldn’t check title and author'
       }[match.kind];
-      titleCheck.textContent = match.kind === 'possible' ? '' : hasTitle
+      checkTitleStatus.textContent = match.kind === 'possible' ? '' : hasTitle
         ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
         : 'Couldn’t find book details. Use + in Library to add it manually.';
-      titleCheck.hidden = !titleCheck.textContent;
+      checkTitleStatus.hidden = !checkTitleStatus.textContent;
       if (shownKind !== match.kind) {
-        editions.replaceChildren();
-        showOwnedEditions(editions, match.books);
+        showOwnedEditions(match.books);
         shownKind = match.kind;
       }
-      resultAdd = hasTitle ? add : undefined;
-      if (!saving) add.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
-      add.hidden = !hasTitle;
+      saveCheckedEdition = hasTitle ? saveEdition : undefined;
+      if (!saving) addEditionButton.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
       updateCheckActions();
-      reveal([detail.textContent, titleCheck.textContent].filter(Boolean).join('. '));
+      showCheckResult([checkResultDetail.textContent, checkTitleStatus.textContent].filter(Boolean).join('. '));
     }
 
-    add.addEventListener('click', async () => {
+    async function saveEdition() {
       if (!canEdit || busy || finished || !isCurrent() || !metadata?.title?.trim()) return;
       saving = busy = true;
-      const label = add.textContent;
-      const moveFocus = document.activeElement === add;
-      add.disabled = true;
-      add.textContent = 'Adding…';
-      saveStatus.textContent = '';
+      const label = addEditionButton.textContent;
+      const moveFocus = document.activeElement === addEditionButton;
+      addEditionButton.disabled = true;
+      addEditionButton.textContent = 'Adding…';
+      checkSaveStatus.textContent = '';
       checkScanner.stop({ keepFrame: true }).catch(() => {});
       try {
         if (missingHeaders().length) throw new Error('Update the library before adding this book.');
-        const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
+        const data = await api(bookValuesPath);
         const rows = data.values || [];
         if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('The Books headers changed. Refresh the library before trying again.');
         const isbnColumn = sheetHeaders.indexOf('isbn');
@@ -894,32 +980,34 @@
           await appendBook(book);
           books.unshift(book);
           updateLibraryCount();
-          render();
+          renderCatalog();
           finished = true;
           if (isCurrent()) {
-            heading.textContent = 'Added to your library';
-            detail.textContent = [book.title, book.author].filter(Boolean).join(' · ');
-            titleCheck.hidden = true;
-            editions.replaceChildren();
-            reveal(heading.textContent);
+            checkResultTitle.textContent = 'Added to your library';
+            checkResultDetail.textContent = [book.title, book.author].filter(Boolean).join(' · ');
+            checkTitleStatus.hidden = true;
+            showOwnedEditions([]);
+            showCheckResult(checkResultTitle.textContent);
           }
         }
         if (isCurrent()) {
-          add.hidden = true;
-          resultAdd = undefined;
+          addEditionButton.hidden = true;
+          saveCheckedEdition = undefined;
           updateCheckActions();
           if (moveFocus) $('scan-start').focus?.({ preventScroll: true });
         }
         try { await refresh({ minimumIndicatorTime: 0 }); }
         catch (error) { status('Could not refresh the library: ' + message(error)); }
       } catch (error) {
-        if (isCurrent()) saveStatus.textContent = 'Couldn’t confirm the save. ' + message(error);
+        if (isCurrent()) checkSaveStatus.textContent = 'Couldn’t confirm the save. ' + message(error);
       } finally {
         saving = busy = false;
-        add.disabled = false;
-        add.textContent = label;
+        if (isCurrent()) {
+          addEditionButton.disabled = false;
+          addEditionButton.textContent = label;
+        }
       }
-    });
+    }
 
     try {
       const lookup = await bookLookup.lookupBookMetadata(isbn, ({ metadata: google }) => {
@@ -938,14 +1026,14 @@
     }
   }
   function updateCheckActions() {
-    if (resultAdd) resultAdd.hidden = !canEdit;
+    addEditionButton.hidden = !saveCheckedEdition || !canEdit;
     updateScanButton();
   }
   function updateScanButton() {
     const button = $('scan-start');
     button.classList.toggle('connect-button', !libraryConnected);
     $('scan-start-subtitle').hidden = libraryConnected;
-    const hasResult = !$('check-result').hidden;
+    const hasResult = !checkResult.hidden;
     if (libraryConnected) $('scan-start-title').textContent = cameraOpen ? 'Close scanner' : hasResult || cameraFrozen ? 'Scan Another Book' : 'Scan Book';
     button.setAttribute('aria-expanded', String(cameraOpen));
   }
@@ -1021,7 +1109,7 @@
     const scanId = ++checkSequence;
     if (cameraFrozen || !$('check-result').hidden) $('check-isbn').value = '';
     showIsbnForm(false);
-    showCheckResult(false);
+    clearCheckResult();
     $('check-photo-status').textContent = '';
     setCameraOpen(true); $('check-preview').classList.add('loading');
     $('scan-start').focus?.({ preventScroll: true });
@@ -1082,7 +1170,7 @@
     event.target.value = '';
     const sequence = await closeCheckScanner();
     if (sequence !== checkSequence || mainView !== 'scan') return;
-    showCheckResult(false);
+    clearCheckResult();
     const photoStatus = $('check-photo-status');
     photoStatus.textContent = 'Reading barcode…';
     try {
@@ -1095,14 +1183,14 @@
     }
   });
 
-  $('duplicates-toggle').addEventListener('click', () => { duplicatesMode = true; setMainView('library'); render(); });
-  $('all-books').addEventListener('click', () => { duplicatesMode = false; render(); });
+
+  // Google Sheets and library setup
   async function assignBookId(book, button) {
     if (busy) return;
     if (!sheetHeaders.includes('updated_at')) { status('Update the library before assigning an ID so the update time can be recorded.'); return; }
     busy = true; button.disabled = true; status('Checking the book before assigning an ID…');
     try {
-      const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
+      const data = await api(bookValuesPath);
       const rows = data.values || [];
       if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('The headers changed. Refresh and try again.');
       const matches = [];
@@ -1333,7 +1421,7 @@
         updateLibraryCount();
         setLibraryLinkLabel(snapshot.title);
         if (!rememberedSheetName) rememberSheet(sheetId, snapshot.title);
-        render(); showLibrary(); cached = true;
+        renderCatalog(); showLibrary(); cached = true;
       }
     } catch {}
     try {
@@ -1420,6 +1508,8 @@
     } catch {}
     clearSession({ removeSavedSession: false, expired: Boolean(rememberedSheet) });
   });
+
+  // Library upgrades and CSV transfer
   $('upgrade-library').addEventListener('click', () => {
     if (!libraryConnected || !canEdit || busy || !libraryWidth || !needsUpdate()) return;
     const labels = { publisher: 'Publisher', publication_year: 'Publication year', shelf_location: 'Shelf location', category: 'Category', description: 'Description', series_name: 'Series name', volume_number: 'Volume number', pages: 'Pages', updated_at: 'Updated at' };
@@ -1442,7 +1532,7 @@
     try {
       status('Checking library columns…');
       const [data, metadata] = await Promise.all([
-        api('/values/' + encodeURIComponent("'Books'!A:ZZ") + '?valueRenderOption=FORMULA'),
+        api(bookValuesPath + '?valueRenderOption=FORMULA'),
         api('?fields=sheets(properties(sheetId,title,gridProperties(frozenRowCount)))')
       ]);
       const rows = data.values || [], names = readHeaders(rows[0] || []);
@@ -1496,7 +1586,7 @@
     busy = true; $('import-confirm').disabled = true; $('import-cancel').disabled = true; $('import-file').disabled = true;
     try {
       $('import-status').textContent = 'Checking current library…';
-      const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
+      const data = await api(bookValuesPath);
       const rows = data.values || [];
       if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('Sheet headers changed. Refresh before importing.');
       const existing = rows.slice(1).map(row => record(row, sheetHeaders));
@@ -1513,7 +1603,7 @@
       }
       if (!additions.length) { $('import-status').textContent = 'No new books to import; all rows match existing books or earlier rows in the file.'; return; }
       $('import-status').textContent = 'Importing ' + additions.length + ' books…';
-      await api('/values/' + encodeURIComponent("'Books'!A:ZZ") + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: JSON.stringify({ values: additions }) });
+      await api(bookValuesPath + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: JSON.stringify({ values: additions }) });
       const skipped = importRows.length - additions.length; importRows = [];
       const result = 'Imported ' + additions.length + ' books' + (skipped ? '; skipped ' + skipped + ' matches.' : '.');
       $('import-dialog').close();
@@ -1524,13 +1614,15 @@
   $('export-csv').addEventListener('click', () => {
     const csv = formatCsv([headers, ...books.map(book => headers.map(key => book[key] || ''))]);
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = 'library-export.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'library-export.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  for (const mode of ['card', 'list']) $('view-' + mode).addEventListener('click', () => {
-    viewMode = mode; try { localStorage.setItem('annas-annals-view', mode); } catch {} render();
-  });
-  $('library-sort').addEventListener('change', render);
-  compactLayout?.addEventListener?.('change', render);
+
+  // Book details and editor
+  let editorGeneration = 0;
   let editMode = false, detailsScrollTop = 0, deleteArmed = false, deleteTimer;
   function resetDelete() {
     deleteArmed = false; clearTimeout(deleteTimer);
@@ -1560,25 +1652,18 @@
     const description = value('description');
     $('book-details-description').textContent = description;
     $('book-description-section').hidden = !description;
-    const sections = [
-      ['copy', [['Shelf location', 'shelf_location'], ['Notes', 'notes']]],
-      ['edition', [['Publisher', 'publisher'], ['Language', 'language'], ['Series', 'series_name'], ['Volume', 'volume_number'], ['ISBN', 'isbn']]]
-    ];
-    for (const [section, fields] of sections) {
+    for (const section of ['copy', 'edition']) {
       const list = $('book-details-' + section);
-      list.replaceChildren();
       let hasValues = false;
-      for (const [label, key] of fields) {
+      for (const row of list.querySelectorAll('[data-detail]')) {
+        const key = row.getAttribute('data-detail');
         let text = value(key);
-        if (!text) continue;
         if (key === 'language' && /^[a-z]{2,3}$/i.test(text) && Intl.DisplayNames) {
           text = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' }).of(text) || text;
         }
-        const row = cloneTemplate('book-detail-row').firstElementChild;
-        row.querySelector('dt').textContent = label;
         row.querySelector('dd').textContent = text;
-        list.append(row);
-        hasValues = true;
+        row.hidden = !text;
+        if (text) hasValues = true;
       }
       $('book-' + section + '-section').hidden = !hasValues;
     }
@@ -1657,7 +1742,7 @@
     if (canEdit) openEditor();
   });
   async function findUnchangedBook(original) {
-    const data = await api('/values/' + encodeURIComponent("'Books'!A:ZZ"));
+    const data = await api(bookValuesPath);
     const rows = data.values || [];
     if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('The Books headers changed. Refresh and check the Sheet before continuing.');
     const matches = [];
@@ -1669,7 +1754,7 @@
   }
   function appendBook(book) {
     const values = [sheetHeaders.map(key => book[key] || '')];
-    return api('/values/' + encodeURIComponent("'Books'!A:ZZ") + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
+    return api(bookValuesPath + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
       method: 'POST', body: JSON.stringify({ values })
     });
   }
@@ -1905,9 +1990,15 @@
     setBookSavePending(true); formStatus('Saving…');
     stopScanner().catch(() => {});
     try {
-      const row = [editingBook?.id || crypto.randomUUID(), isbn, form.elements.title.value.trim(), form.elements.author.value.trim(), form.elements.language.value.trim(), form.elements.notes.value.trim(), editingBook?.created_at || new Date().toISOString(), form.elements.publisher.value.trim(), form.elements.publication_year.value.trim(), form.elements.shelf_location.value.trim(), form.elements.category.value.trim(), form.elements.description.value.trim(), form.elements.series_name.value.trim(), form.elements.volume_number.value.trim(), form.elements.pages.value.trim(), new Date().toISOString()];
-      if (!row[2]) throw new Error('Enter a title.');
-      const valuesByHeader = Object.fromEntries(headers.map((key, index) => [key, row[index]]));
+      const timestamp = new Date().toISOString();
+      const valuesByHeader = Object.fromEntries(
+        editableFields.map(field => [field, form.elements[field].value.trim()])
+      );
+      valuesByHeader.isbn = isbn;
+      valuesByHeader.id = editingBook?.id || crypto.randomUUID();
+      valuesByHeader.created_at = editingBook?.created_at || timestamp;
+      valuesByHeader.updated_at = timestamp;
+      if (!valuesByHeader.title) throw new Error('Enter a title.');
       if (editingBook) {
         const rowNumber = await findUnchangedBook(editingBook);
         await api('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: headers.map(key => ({ range: "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber, values: [[valuesByHeader[key]]] })) }) });
@@ -1918,14 +2009,14 @@
         $('editor-body').inert = false;
         $('book-details-title').focus?.({ preventScroll: true });
         books = books.map(book => book.id === editingBook.id ? editingBook : book);
-        render();
+        renderCatalog();
         try { await refresh({ minimumIndicatorTime: 0 }); }
         catch (error) { status('Book saved. Catalog refresh failed: ' + message(error)); }
       } else {
         await appendBook(valuesByHeader);
         returnToCheck();
         $('library-sort').value = ''; sortField = ''; duplicatesMode = false;
-        books.unshift(valuesByHeader); updateLibraryCount(); render();
+        books.unshift(valuesByHeader); updateLibraryCount(); renderCatalog();
         await finishChange('Book saved.');
       }
     } catch (error) { formStatus('Save failed or could not be confirmed. Refresh the catalog before retrying: ' + message(error)); }

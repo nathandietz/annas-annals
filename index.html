@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=safari-tab-shadow-3" />
+    <link rel="stylesheet" href="assets/css/style.css?v=shared-styles-1" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -35,92 +35,13 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=safari-tab-shadow-1" defer></script>
+    <script src="assets/js/app.js?v=static-markup-1" defer></script>
   </head>
   <body>
-    <template id="catalog-search-template">
-      <search class="search-wrap">
-        <span class="material-symbol" aria-hidden="true">search</span>
-        <input
-          type="search"
-          placeholder="Search your Library"
-          aria-label="Search your Library"
-          autocomplete="off"
-          disabled
-        />
-        <button
-          class="search-clear"
-          type="button"
-          aria-label="Clear search"
-          hidden
-        ></button>
-      </search>
-      <button
-        class="quiet-button catalog-add"
-        type="button"
-        aria-label="Add book"
-        title="Add book"
-        hidden
-      >
-        <span class="add-symbol" aria-hidden="true"></span>
-      </button>
-    </template>
-    <template id="catalog-table-template">
-      <table class="catalog-table">
-        <thead>
-          <tr>
-            <th scope="col" data-sort="title">
-              <button class="sort-button" type="button">
-                <span data-sort-label>Title</span>
-                <span class="sort-indicator" aria-hidden="true"
-                  >unfold_more</span
-                >
-              </button>
-            </th>
-            <th scope="col" data-sort="author">
-              <button class="sort-button" type="button">
-                <span data-sort-label>Author</span>
-                <span class="sort-indicator" aria-hidden="true"
-                  >unfold_more</span
-                >
-              </button>
-            </th>
-            <th scope="col" data-sort="publisher">
-              <button class="sort-button" type="button">
-                <span data-sort-label>Publisher</span>
-                <span class="sort-indicator" aria-hidden="true"
-                  >unfold_more</span
-                >
-              </button>
-            </th>
-            <th scope="col" data-sort="category">
-              <button class="sort-button" type="button">
-                <span data-sort-label>Category</span>
-                <span class="sort-indicator" aria-hidden="true"
-                  >unfold_more</span
-                >
-              </button>
-            </th>
-            <th scope="col" data-sort="shelf_location">
-              <button class="sort-button" type="button">
-                <span data-sort-label>Location</span>
-                <span class="sort-indicator" aria-hidden="true"
-                  >unfold_more</span
-                >
-              </button>
-            </th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </template>
     <template id="book-row-template">
       <tr class="book-row">
         <td>
-          <div class="book-cover list-cover" aria-hidden="true">
-            <div class="book-cover-fallback"></div>
-          </div>
+          <div class="book-cover list-cover" aria-hidden="true"></div>
           <button class="book-title-button" type="button">Book title</button>
           <div class="duplicate-reason" hidden></div>
         </td>
@@ -144,9 +65,7 @@
     <template id="book-card-template">
       <article class="book">
         <div class="book-content">
-          <div class="book-cover card-cover" aria-hidden="true">
-            <div class="book-cover-fallback"></div>
-          </div>
+          <div class="book-cover card-cover" aria-hidden="true"></div>
           <div class="book-details">
             <h3>
               <button class="book-title-button" type="button">
@@ -175,29 +94,10 @@
         </div>
       </article>
     </template>
-    <template id="check-result-template">
-      <h3 id="check-result-title" tabindex="-1">ISBN check</h3>
-      <p class="check-result-detail"></p>
-      <p class="check-title-status" hidden></p>
-      <div></div>
-    </template>
-    <template id="check-actions-template">
-      <div class="check-result-actions">
-        <button class="check-primary" data-add-edition type="button" hidden>
-          Add book
-        </button>
-        <p class="check-save-status" role="status"></p>
-      </div>
-    </template>
-    <template id="owned-editions-template">
-      <div class="owned-editions"><h3>Editions you own</h3></div>
-    </template>
     <template id="owned-edition-template">
       <div class="owned-edition">
         <button class="owned-book quiet-button" type="button">
-          <span class="book-cover" aria-hidden="true">
-            <span class="book-cover-fallback"></span>
-          </span>
+          <span class="book-cover" aria-hidden="true"> </span>
           <span>
             <strong>Book title</strong>
             <small data-book="author"></small>
@@ -205,12 +105,6 @@
           </span>
         </button>
         <p class="owned-shelf"></p>
-      </div>
-    </template>
-    <template id="book-detail-row-template">
-      <div class="book-detail-row">
-        <dt></dt>
-        <dd></dd>
       </div>
     </template>
     <template id="lookup-suggestion-template">
@@ -274,8 +168,8 @@
           </g>
         </svg>
       </div>
-      <header class="site-header">
-        <div class="brand">
+      <header class="control-row site-header">
+        <div class="control-row brand">
           <span class="material-symbol" aria-hidden="true">book_2</span>
           <h1><a id="library-link" href="#connect">No Connected Library</a></h1>
         </div>
@@ -284,7 +178,11 @@
           <span id="app-update-feedback" role="status"></span>
           <span id="status" role="status" aria-live="polite"></span>
         </p>
-        <nav id="mode-toggle" class="mode-toggle" aria-label="Main view">
+        <nav
+          id="mode-toggle"
+          class="control-row mode-toggle"
+          aria-label="Main view"
+        >
           <button id="mode-scan" type="button">
             <span class="material-symbol" aria-hidden="true"
               >barcode_scanner</span
@@ -386,7 +284,36 @@
               >Choose a spreadsheet from Google Drive.</span
             >
           </button>
-          <section id="check-result" class="check-result" hidden></section>
+          <section
+            id="check-result"
+            class="panel check-result"
+            aria-labelledby="check-result-title"
+            hidden
+          >
+            <h3 id="check-result-title" tabindex="-1">ISBN check</h3>
+            <p id="check-result-detail" class="check-result-detail"></p>
+            <p id="check-title-status" class="check-title-status" hidden></p>
+            <div id="owned-editions" class="owned-editions" hidden>
+              <h3 id="owned-editions-title">Editions you own</h3>
+              <div id="owned-edition-list"></div>
+            </div>
+            <div id="check-result-actions" class="check-result-actions" hidden>
+              <button
+                id="check-add-edition"
+                class="check-primary"
+                data-add-edition
+                type="button"
+                hidden
+              >
+                Add book
+              </button>
+              <p
+                id="check-save-status"
+                class="check-save-status"
+                role="status"
+              ></p>
+            </div>
+          </section>
           <div class="scan-options">
             <button
               id="check-isbn-open"
@@ -424,7 +351,10 @@
             </button>
             <p id="check-isbn-error" role="status"></p>
           </form>
-          <p id="check-guidance" class="hint"></p>
+          <p id="check-guidance" class="hint">
+            Keep the entire barcode in view, including blank space at both ends.
+            Hold steady in good light.
+          </p>
           <button
             id="camera-permission-toggle"
             class="quiet-button camera-permission-toggle"
@@ -442,8 +372,37 @@
       <section id="library" aria-labelledby="library-title" hidden>
         <h2 id="library-title" class="page-title">Library</h2>
         <div class="toolbar">
-          <div class="library-tools">
-            <div id="library-search" class="catalog-search"></div>
+          <div class="control-row library-tools">
+            <div id="library-search" class="control-row catalog-search">
+              <search class="search-wrap">
+                <span class="material-symbol" aria-hidden="true">search</span>
+                <input
+                  id="search"
+                  type="search"
+                  placeholder="Search your Library"
+                  aria-label="Search your Library"
+                  autocomplete="off"
+                  disabled
+                />
+                <button
+                  id="library-search-clear"
+                  class="search-clear"
+                  type="button"
+                  aria-label="Clear search"
+                  hidden
+                ></button>
+              </search>
+              <button
+                id="add"
+                class="quiet-button catalog-add"
+                type="button"
+                aria-label="Add book"
+                title="Add book"
+                hidden
+              >
+                <span class="add-symbol" aria-hidden="true"></span>
+              </button>
+            </div>
             <div
               id="view-switcher"
               class="view-switcher"
@@ -513,6 +472,64 @@
         <div id="catalog-content" hidden>
           <p id="library-empty" class="empty-state" hidden></p>
           <div id="books" class="books"></div>
+          <table id="catalog-table" class="catalog-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col" data-sort="title">
+                  <button class="sort-button" type="button">
+                    <span data-sort-label>Title</span>
+                    <span
+                      class="material-symbol sort-indicator"
+                      aria-hidden="true"
+                      >unfold_more</span
+                    >
+                  </button>
+                </th>
+                <th scope="col" data-sort="author">
+                  <button class="sort-button" type="button">
+                    <span data-sort-label>Author</span>
+                    <span
+                      class="material-symbol sort-indicator"
+                      aria-hidden="true"
+                      >unfold_more</span
+                    >
+                  </button>
+                </th>
+                <th scope="col" data-sort="publisher">
+                  <button class="sort-button" type="button">
+                    <span data-sort-label>Publisher</span>
+                    <span
+                      class="material-symbol sort-indicator"
+                      aria-hidden="true"
+                      >unfold_more</span
+                    >
+                  </button>
+                </th>
+                <th scope="col" data-sort="category">
+                  <button class="sort-button" type="button">
+                    <span data-sort-label>Category</span>
+                    <span
+                      class="material-symbol sort-indicator"
+                      aria-hidden="true"
+                      >unfold_more</span
+                    >
+                  </button>
+                </th>
+                <th scope="col" data-sort="shelf_location">
+                  <button class="sort-button" type="button">
+                    <span data-sort-label>Location</span>
+                    <span
+                      class="material-symbol sort-indicator"
+                      aria-hidden="true"
+                      >unfold_more</span
+                    >
+                  </button>
+                </th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="catalog-rows"></tbody>
+          </table>
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
@@ -551,7 +568,7 @@
               Expire Session
             </button>
           </div>
-          <label class="settings-switch">
+          <label class="control-row settings-switch">
             <strong>Remember my Google account</strong>
             <input
               id="remember-google-account"
@@ -568,7 +585,7 @@
         </section>
         <section class="settings-group" aria-labelledby="covers-title">
           <h3 id="covers-title">Book covers</h3>
-          <label class="settings-switch">
+          <label class="control-row settings-switch">
             <strong>Show blue book thumbnails</strong>
             <input id="show-fallback-covers" type="checkbox" role="switch" />
           </label>
@@ -666,7 +683,7 @@
       </dialog>
       <dialog id="editor" aria-labelledby="editor-title">
         <form id="book-form">
-          <div class="dialog-header">
+          <div class="control-row dialog-header">
             <button type="button" id="close-editor" class="secondary" hidden>
               ‹ Library
             </button>
@@ -697,17 +714,19 @@
                 id="book-cover-panel"
                 class="book-cover details-cover"
                 aria-hidden="true"
-              >
-                <div class="book-cover-fallback"></div>
-              </div>
+              ></div>
               <div id="book-details-heading" hidden>
                 <h3 id="book-details-title" tabindex="-1">Book title</h3>
                 <p id="book-details-author"></p>
                 <p id="book-details-summary"></p>
               </div>
               <div id="book-primary-fields" class="book-fields">
-                <label>Title <input type="text" name="title" required /></label>
-                <label>Author <input type="text" name="author" /></label>
+                <label class="wide-field"
+                  >Title <input type="text" name="title" required
+                /></label>
+                <label class="wide-field"
+                  >Author <input type="text" name="author"
+                /></label>
                 <label>Category <input type="text" name="category" /></label>
                 <label>
                   Shelf location
@@ -726,7 +745,20 @@
                 hidden
               >
                 <h3>Your copy</h3>
-                <dl id="book-details-copy"></dl>
+                <dl id="book-details-copy">
+                  <div
+                    class="book-detail-row"
+                    data-detail="shelf_location"
+                    hidden
+                  >
+                    <dt>Shelf location</dt>
+                    <dd></dd>
+                  </div>
+                  <div class="book-detail-row" data-detail="notes" hidden>
+                    <dt>Notes</dt>
+                    <dd></dd>
+                  </div>
+                </dl>
               </section>
               <section
                 id="book-description-section"
@@ -742,7 +774,32 @@
                 hidden
               >
                 <h3>Edition details</h3>
-                <dl id="book-details-edition"></dl>
+                <dl id="book-details-edition">
+                  <div class="book-detail-row" data-detail="publisher" hidden>
+                    <dt>Publisher</dt>
+                    <dd></dd>
+                  </div>
+                  <div class="book-detail-row" data-detail="language" hidden>
+                    <dt>Language</dt>
+                    <dd></dd>
+                  </div>
+                  <div class="book-detail-row" data-detail="series_name" hidden>
+                    <dt>Series</dt>
+                    <dd></dd>
+                  </div>
+                  <div
+                    class="book-detail-row"
+                    data-detail="volume_number"
+                    hidden
+                  >
+                    <dt>Volume</dt>
+                    <dd></dd>
+                  </div>
+                  <div class="book-detail-row" data-detail="isbn" hidden>
+                    <dt>ISBN</dt>
+                    <dd></dd>
+                  </div>
+                </dl>
               </section>
             </div>
             <div id="book-editor-fields">

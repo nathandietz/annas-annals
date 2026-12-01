@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { installTemplates } = require('./helpers/templates.cjs');
+const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
@@ -326,12 +326,23 @@ test('cards show identification and shelf information while details retain the o
   assert.equal(f.form.elements.pages.value, '240');
 });
 
+test('the page contains the fixed catalog, scan result, and book detail controls', () => {
+  for (const selector of [
+    '#library-search #search',
+    '#catalog-table > thead',
+    '#check-result > #check-result-title',
+    '#check-result #check-add-edition',
+    '#book-details-copy [data-detail="shelf_location"]',
+    '#book-details-edition [data-detail="language"]'
+  ]) assert.ok(hasPageElement(selector), selector);
+});
+
 test('catalog list binds HTML template fields, sort controls, and literal titles', async () => {
   const title = '<em>Original</em>';
   const f = await fixture({ initialRow: ['id-1', '9780306406157', title, 'Author'] });
   f.handlers['view-list:click']();
 
-  const table = () => f.element('books').children[0];
+  const table = () => f.element('catalog-table');
   const titleHeader = () => table().querySelector('[data-sort]');
   const row = () => table().querySelector('tbody').children[0];
   assert.equal(row().querySelector('.book-title-button').textContent, title);
@@ -349,7 +360,7 @@ test('book details use a Library label and readable language without changing th
   const f = await fixture({ initialRow: ['id-1', '9780306406157', 'Original', 'Author', 'en', '', '2026-01-01'] });
   f.element('books').children[0].onclick();
   assert.equal(f.element('close-editor').textContent, '‹ Library');
-  assert.deepEqual(f.element('book-details-edition').children.map(row => row.children[1].textContent), ['English', '9780306406157']);
+  assert.deepEqual(f.element('book-details-edition').children.filter(row => !row.hidden).map(row => row.children[1].textContent), ['English', '9780306406157']);
   assert.equal(f.form.elements.language.value, 'en');
 });
 
@@ -371,11 +382,8 @@ test('a saved download preference does not trigger cover requests in the catalog
 test('the fallback preference controls the local thumbnails in cards, list, and details', async () => {
   const f = await fixture();
   const cardCover = () => f.element('books').children[0].children[0].children[0];
-  assert.equal(cardCover().children.length, 1);
-  const [fallback] = cardCover().children;
-  assert.equal(fallback.className, 'book-cover-fallback');
-  assert.equal(fallback.textContent, '');
-  assert.equal(fallback.children.length, 0);
+  assert.equal(cardCover().classList.contains('book-cover'), true);
+  assert.equal(cardCover().hidden, false);
 
   f.element('books').children[0].onclick();
   assert.equal(f.element('book-cover-panel').hidden, false);
@@ -386,8 +394,9 @@ test('the fallback preference controls the local thumbnails in cards, list, and 
   f.handlers['cancel-edit:click']();
 
   f.handlers['view-list:click']();
-  const listCover = () => f.element('books').children[0].children[1].children[0].children[0].children[0];
-  assert.equal(listCover().children[0].className, 'book-cover-fallback');
+  const listCover = () => f.element('catalog-rows').children[0].children[0].children[0];
+  assert.equal(listCover().classList.contains('book-cover'), true);
+  assert.equal(listCover().hidden, false);
   f.element('show-fallback-covers').checked = false;
   f.handlers['show-fallback-covers:change']();
   assert.equal(f.element('book-cover-panel').hidden, true);
@@ -608,7 +617,8 @@ test('leaving Check ignores delayed scan metadata', async () => {
   f.resolveLookup({ ok: true, json: async () => ({ 'ISBN:9780140328721': { title: 'Matilda', authors: [{ name: 'Roald Dahl' }] } }) });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.element('check-result').hidden, true);
-  assert.deepEqual(f.element('check-result').children, []);
+  assert.equal(f.element('check-result-title').textContent, '');
+  assert.deepEqual(f.element('owned-edition-list').children, []);
   assert.equal(f.element('check-announcement').textContent, '');
 });
 
@@ -635,15 +645,14 @@ test('an exact match shows one ISBN and keeps the owned book and any recorded sh
   const f = await fixture({ initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', '', '', '2026-01-01', 'Puffin', '1988', 'Top shelf'] });
   const result = await scanMatilda(f);
   const [heading, detail, , editions] = result.children;
-  const owned = editions.firstElementChild;
   assert.equal(heading.textContent, 'Match Found');
   assert.equal(detail.textContent, 'Same ISBN in your library');
   assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
   assert.equal(f.element('check-preview-isbn').hidden, false);
-  assert.equal(owned.querySelector('h3').hidden, true);
-  assert.equal(owned.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
-  assert.equal(owned.querySelector('strong').textContent, 'Matilda');
-  assert.equal(owned.querySelector('.owned-shelf').textContent, 'Top shelf');
+  assert.equal(editions.querySelector('h3').hidden, true);
+  assert.equal(editions.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
+  assert.equal(editions.querySelector('strong').textContent, 'Matilda');
+  assert.equal(editions.querySelector('.owned-shelf').textContent, 'Top shelf');
 });
 
 test('the preview button copies only the ISBN digits and confirms the copy', async () => {

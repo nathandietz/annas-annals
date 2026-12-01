@@ -1098,13 +1098,7 @@ test('a decoded ISBN shows the result immediately alongside the scanner', async 
   const view = await openWindow(shared, 200, true);
   view.el('check-camera').hidden = true;
   const resultFocus = [];
-  const template = view.el('check-result-template').content;
-  const cloneResult = template.cloneNode;
-  template.cloneNode = () => {
-    const result = cloneResult();
-    result.children[0].focus = options => resultFocus.push(options);
-    return result;
-  };
+  view.el('check-result-title').focus = options => resultFocus.push(options);
   let scanButtonFocus;
   view.el('scan-start').focus = options => { scanButtonFocus = options; };
   await view.handlers['scan-start:click']();
