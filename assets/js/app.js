@@ -946,7 +946,7 @@
     setCameraPermissionHelp(keepDenial ? 'denied' : state);
   }
   cameraPermissionToggle.addEventListener('click', () => {
-    showCameraPermissionPanel('prompt');
+    showCameraPermissionPanel(cameraPermissionPanel.hidden ? 'prompt' : undefined);
   });
   cameraPermissionClose.addEventListener('click', () => {
     showCameraPermissionPanel();

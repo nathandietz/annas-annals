@@ -1127,7 +1127,10 @@ button.upgrade-button:enabled:hover {
 .scanner-preview,
 .check-preview-frame {
   --scanner-guide-height: calc(min(78cqw, 310px) * 4 / 7);
-  --scanner-guide-inset: calc((100cqh - var(--scanner-guide-height)) / 2);
+  --scanner-guide-inset: calc(
+    (100cqh - var(--scanner-guide-height)) / 2 -
+      var(--scanner-guide-outset, 0px)
+  );
   --scanner-guide-radius: 8px;
   --scanner-guide-stroke: 3px;
 
@@ -1144,6 +1147,11 @@ button.upgrade-button:enabled:hover {
 .scanner-preview {
   position: relative;
   overflow: hidden;
+}
+
+#check-stage,
+#check-preview {
+  --scanner-guide-radius: 10px;
 }
 
 #check-preview {
@@ -1182,7 +1190,7 @@ button.upgrade-button:enabled:hover {
   height: 100%;
 }
 
-/* Keep the original vertical inset and use it on all four sides. */
+/* Use the same inset on all four sides. */
 .scanner-guide {
   position: absolute;
   z-index: 3;
@@ -1504,7 +1512,11 @@ button.quiet-button {
 }
 
 #check-stage {
-  --camera-alert-inset: calc(var(--scanner-guide-inset) + 10px);
+  --scanner-guide-outset: 2px;
+  --camera-alert-offset: calc(var(--scanner-guide-stroke) + 4px);
+  --camera-alert-inset: calc(
+    var(--scanner-guide-inset) + var(--camera-alert-offset)
+  );
   --camera-alert-fill: #ffd60a;
   --camera-alert-text: var(--ink);
 
@@ -1652,9 +1664,7 @@ button.check-primary.connect-button {
   justify-content: safe center;
   overflow: auto;
   padding: 8px 12px;
-  border-radius: calc(
-    var(--scanner-guide-radius) - var(--scanner-guide-stroke)
-  );
+  border-radius: calc(var(--scanner-guide-radius) - var(--camera-alert-offset));
   background: var(--camera-alert-fill);
   color: var(--camera-alert-text);
 }

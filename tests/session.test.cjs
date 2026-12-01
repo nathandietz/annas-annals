@@ -66,6 +66,12 @@ test('the iPhone Scan tab shows camera help according to the current permission'
   assert.equal(panel.classList.contains('is-denied'), false);
   assert.equal(close.hidden, false);
   assert.equal(toggle.attributes['aria-expanded'], 'true');
+  view.handlers['camera-permission-toggle:click']();
+  assert.equal(panel.hidden, true);
+  assert.equal(close.hidden, true);
+  assert.equal(toggle.attributes['aria-expanded'], 'false');
+  view.handlers['camera-permission-toggle:click']();
+  assert.equal(panel.hidden, false);
   view.handlers['camera-permission-close:click']();
   assert.equal(panel.hidden, true);
   assert.equal(close.hidden, true);
