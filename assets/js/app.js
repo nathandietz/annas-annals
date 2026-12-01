@@ -20,10 +20,6 @@
     if (scrollTopButton.hidden !== hidden) scrollTopButton.hidden = hidden;
   }, { passive: true });
   scrollTopButton.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  if (typeof ResizeObserver !== 'undefined' && document.documentElement) {
-    const toolbar = document.querySelector('.toolbar');
-    if (toolbar) new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-height', toolbar.offsetHeight + 'px')).observe(toolbar);
-  }
 
   // Google Sheets columns
   const scope = 'https://www.googleapis.com/auth/drive.file';
@@ -553,7 +549,7 @@
 
   function restoreColumnWidths() {
     if (!savedColumnWidths || catalogTable.hidden) return;
-    const available = catalogTable.parentElement.getBoundingClientRect().width;
+    const available = catalogTable.parentElement.clientWidth;
     if (!available) return;
     const sum = values => values.reduce((total, value) => total + value, 0);
     const minimums = columnHeaders.map(minimumColumnWidth);
@@ -736,10 +732,7 @@
     const rows = $('catalog-rows');
     cards.hidden = list;
     $('catalog-table').hidden = !list;
-    if (list) {
-      updateCatalogSortHeaders();
-      restoreColumnWidths();
-    }
+    if (list) updateCatalogSortHeaders();
     for (const mode of ['card', 'list']) {
       $('view-' + mode).setAttribute('aria-pressed', String(viewMode === mode));
     }
@@ -749,6 +742,7 @@
     for (const book of filtered) {
       container.append(createCatalogEntry(book, list, duplicateReasons.get(book)));
     }
+    if (list) restoreColumnWidths();
 
     const empty = $('library-empty');
     empty.hidden = filtered.length > 0;
