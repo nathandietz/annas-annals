@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=shared-components-4" />
+    <link rel="stylesheet" href="assets/css/style.css?v=scan-photo-preview-2" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -26,7 +26,7 @@
       async
     ></script>
     <script
-      src="assets/js/scanner.js?v=camera-permission-help-1"
+      src="assets/js/scanner.js?v=photo-barcode-contrast-1"
       defer
     ></script>
     <script src="assets/js/isbn.js?v=017c5b1b32ae" defer></script>
@@ -35,7 +35,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=static-markup-1" defer></script>
+    <script src="assets/js/app.js?v=scan-photo-preview-1" defer></script>
   </head>
   <body>
     <template id="book-row-template">
@@ -262,6 +262,13 @@
                 ></span>
               </div>
             </div>
+            <!-- [html-validate-disable-next element-required-attributes: The selected file supplies src.] -->
+            <img
+              class="preview-layer overlay"
+              id="check-photo-preview"
+              alt="Selected barcode photo"
+              hidden
+            />
             <button
               class="semibold overlay plain-button"
               id="check-preview-isbn"

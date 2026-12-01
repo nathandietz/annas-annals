@@ -492,7 +492,8 @@ h2 { font-size: 18px; }
   mask-repeat: no-repeat;
 }
 
-.scanner-preview.recognized .scanner-guide {
+.scanner-preview.recognized .scanner-guide,
+#check-stage:has(#check-photo-preview:not([hidden])):has(#check-preview-isbn:not([hidden])) .scanner-mark .scanner-guide {
   color: var(--scanner-yellow);
   filter: drop-shadow(0 0 6px rgb(255 214 10 / 45%));
 }
@@ -687,6 +688,14 @@ h2 { font-size: 18px; }
 }
 .scanner-mark { place-items: center; }
 .scanner-mark svg { width: 80%; height: 80%; }
+
+#check-photo-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--ink);
+}
+
 #scan-controls { margin-top: 8px; }
 
 .scan-options {

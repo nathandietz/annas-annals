@@ -1093,6 +1093,44 @@ test('entering an ISBN manually closes the camera and opens the ISBN field', asy
   assert.equal(view.scanners[1].stops, 1);
 });
 
+test('the Scan view previews each selected photo through success or failure', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, true);
+  const preview = view.el('check-photo-preview');
+  const selectPhoto = file => view.handlers['check-photo:change']({ target: { files: [file] } });
+  const scanner = view.scanners[1];
+  let finishScan;
+  scanner.scanFile = () => new Promise(resolve => { finishScan = resolve; });
+  const scanning = selectPhoto(new Blob(['first photo'], { type: 'image/png' }));
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    assert.equal(preview.hidden, false);
+    const firstUrl = preview.src;
+    assert.match(firstUrl || '', /^blob:/);
+    assert.equal(view.el('check-photo-status').textContent, 'Reading barcode…');
+    assert.equal(await (await fetch(firstUrl)).text(), 'first photo');
+    finishScan('9780060777104');
+    await scanning;
+    assert.equal(view.el('check-preview-isbn').value, '9780060777104');
+    assert.equal(preview.src, firstUrl);
+
+    scanner.scanFile = async () => { throw new Error('No barcode'); };
+    await selectPhoto(new Blob(['second photo'], { type: 'image/png' }));
+    const secondUrl = preview.src;
+    assert.equal(preview.hidden, false);
+    assert.equal(await (await fetch(secondUrl)).text(), 'second photo');
+    assert.match(view.el('check-photo-status').textContent, /No barcode found/);
+    await assert.rejects(fetch(firstUrl));
+
+    view.handlers['mode-library:click']();
+    assert.equal(preview.hidden, true);
+    await assert.rejects(fetch(secondUrl));
+  } finally {
+    finishScan?.();
+    if (preview.src) URL.revokeObjectURL(preview.src);
+  }
+});
+
 test('a decoded ISBN shows the result immediately alongside the scanner', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared, 200, true);

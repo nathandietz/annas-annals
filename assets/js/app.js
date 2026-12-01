@@ -742,6 +742,8 @@
 
   // ISBN checks and scanner controls
   const previewIsbn = $('check-preview-isbn');
+  const photoPreview = $('check-photo-preview');
+  const photoStatus = $('check-photo-status');
   const checkResult = $('check-result');
   const checkResultTitle = $('check-result-title');
   const checkResultDetail = $('check-result-detail');
@@ -752,7 +754,7 @@
   const ownedEditions = $('owned-editions');
   const ownedEditionList = $('owned-edition-list');
   let cameraOpen = false, cameraFrozen = false, copyFeedbackTimer;
-  let saveCheckedEdition;
+  let saveCheckedEdition, photoUrl;
   addEditionButton.addEventListener('click', () => saveCheckedEdition?.());
   previewIsbn.addEventListener('click', async () => {
     const isbn = previewIsbn.value;
@@ -806,12 +808,20 @@
     $('check-isbn-error').textContent = '';
     if (show) $('check-isbn').focus();
   }
+  function clearCheckPhoto() {
+    photoStatus.textContent = '';
+    if (!photoUrl) return;
+    photoPreview.hidden = true;
+    photoPreview.removeAttribute('src');
+    URL.revokeObjectURL(photoUrl);
+    photoUrl = undefined;
+  }
   function resetOwnershipCheck() {
     checkSequence++;
     setCameraOpen(false);
     clearCheckResult();
     showIsbnForm(false);
-    $('check-photo-status').textContent = '';
+    clearCheckPhoto();
   }
   function returnToCheck() {
     setSearchText('');
@@ -1064,7 +1074,7 @@
     if (state === cameraPermissionState && !reopen) return;
     cameraPermissionState = state;
     cameraPermissionToggle.hidden = state !== 'prompt';
-    showCameraPermissionPanel(state === 'denied' ? 'denied' : undefined);
+    showCameraPermissionPanel(state === 'denied' && !photoUrl ? 'denied' : undefined);
   }
   async function refreshCameraPermission() {
     // Let the Scan action be the first camera interaction in iOS Home Screen apps.
@@ -1100,7 +1110,7 @@
   async function closeCheckScanner() {
     const sequence = ++checkSequence;
     setCameraOpen(false);
-    $('check-photo-status').textContent = '';
+    clearCheckPhoto();
     await checkScanner.stop();
     return sequence;
   }
@@ -1110,7 +1120,7 @@
     if (cameraFrozen || !$('check-result').hidden) $('check-isbn').value = '';
     showIsbnForm(false);
     clearCheckResult();
-    $('check-photo-status').textContent = '';
+    clearCheckPhoto();
     setCameraOpen(true); $('check-preview').classList.add('loading');
     $('scan-start').focus?.({ preventScroll: true });
     try {
@@ -1171,9 +1181,13 @@
     const sequence = await closeCheckScanner();
     if (sequence !== checkSequence || mainView !== 'scan') return;
     clearCheckResult();
-    const photoStatus = $('check-photo-status');
+    showIsbnForm(false);
+    showCameraPermissionPanel();
     photoStatus.textContent = 'Reading barcode…';
     try {
+      photoUrl = URL.createObjectURL(file);
+      photoPreview.src = photoUrl;
+      photoPreview.hidden = false;
       const value = await checkScanner.scanFile(file);
       if (sequence !== checkSequence || mainView !== 'scan') return;
       photoStatus.textContent = '';

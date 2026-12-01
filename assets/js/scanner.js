@@ -49,6 +49,34 @@ function createCameraPreview(readerId) {
   return { start, freeze, stop };
 }
 
+async function boostBarcodeContrast(file) {
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  try {
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    // A dark threshold preserves narrow spaces between the printed bars.
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    const rgba = pixels.data;
+    for (let i = 0; i < rgba.length; i += 4) {
+      const value = (rgba[i] + rgba[i + 1] + rgba[i + 2]) / 3 < 100 ? 0 : 255;
+      rgba[i] = rgba[i + 1] = rgba[i + 2] = value;
+    }
+    context.putImageData(pixels, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    return blob && new File([blob], 'barcode.png', { type: blob.type });
+  } finally {
+    image.close();
+    canvas.width = canvas.height = 0;
+  }
+}
+
 /* Keep camera objects outside Alpine's reactive proxies. Serialize camera/file
  * operations so closing a modal or choosing a photo during startup is safe. */
 function createLibraryScanner(readerId = 'universal-qr-reader') {
@@ -163,8 +191,26 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
         await release();
         if (current !== session) return null;
         instance = create();
-        const text = await instance.scanFile(file, true);
-        return current === session ? text : null;
+        try {
+          const text = await instance.scanFile(file, true);
+          return current === session ? text : null;
+        } catch (originalError) {
+          if (current !== session) return null;
+          try {
+            const enhanced = await boostBarcodeContrast(file);
+            if (current !== session) return null;
+            if (enhanced) {
+              const text = await instance.scanFile(enhanced, false);
+              if (current !== session) return null;
+              const isbn = normalizeIsbn(text);
+              if (isbn) return isbn;
+            }
+          } catch {
+            // Keep the original scan error if the adjusted photo cannot be read.
+          }
+          if (current !== session) return null;
+          throw originalError;
+        }
       });
     },
 
