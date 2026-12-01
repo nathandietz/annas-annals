@@ -14,7 +14,11 @@
   --scanner-yellow: rgb(255 214 10 / 82%);
   --separator: #d1d1d6;
   --page-top-inset: env(safe-area-inset-top, 0px);
-  --bottom-nav-gap: max(3px, calc(env(safe-area-inset-bottom) * 0.6));
+  --bottom-nav-min-gap: 3px;
+  --bottom-nav-gap: max(
+    var(--bottom-nav-min-gap),
+    calc(env(safe-area-inset-bottom) * 0.6)
+  );
   --bottom-nav-height: calc(62px + var(--bottom-nav-gap));
   --book-row-cover-width: 43px;
   --book-row-padding: 12px;
@@ -2035,10 +2039,10 @@ button.owned-book {
     border: 1px solid #d1d1d6aa;
     border-radius: 32px;
     background: #f9f9fc;
-    box-shadow:
+   box-shadow:
       inset 0 1px 0 #fff,
-      0 5px 16px #20253a24,
-      0 1px 3px #20253a14;
+      /*0 0 10px 2px #20253a24,*/
+      0 0 5px 0 #20253a14;
   }
 
   .mode-toggle:has(#mode-library[aria-pressed="true"]) {
@@ -2058,15 +2062,6 @@ button.owned-book {
     pointer-events: none;
     content: "";
     transform: translateX(calc(var(--selection-index) * (100% + 2px)));
-  }
-
-  @supports (
-    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-  ) {
-    .mode-toggle {
-      background: linear-gradient(165deg, #ffffff8c, #f8fbff54);
-      backdrop-filter: blur(5px) saturate(150%);
-    }
   }
 
   @media (prefers-reduced-transparency: reduce) {

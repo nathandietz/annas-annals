@@ -11,6 +11,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
+  document.documentElement = el('html');
   el('check-result').hidden = true;
   let navigatedTo;
   const window = { LIBRARY_CONFIG: {}, innerHeight: 874, location: { href:'https://example.com/annals/?view=library', replace: value => { navigatedTo = value; } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
@@ -923,6 +924,20 @@ test('mobile opens scan view and viewers cannot add books', async () => {
   view.handlers['mode-library:click']();
   assert.equal(view.el('library').hidden, false);
   assert.equal(view.el('scan-view').hidden, true);
+});
+
+test('only an iOS Safari tab gets extra space below the tab bar', async () => {
+  const safari = 'Mozilla/5.0 (iPhone) Version/26.0 Mobile/15E148 Safari/604.1';
+  for (const [options, extraSpace] of [
+    [{ userAgent: safari }, true],
+    [{ userAgent: safari, standalone: true }, false],
+    [{ userAgent: safari, navigatorStandalone: true }, false],
+    [{ userAgent: 'Mozilla/5.0 (iPhone) CriOS/140.0 Mobile/15E148 Safari/604.1' }, false],
+    [{ userAgent: 'Mozilla/5.0 (Macintosh) Version/26.0 Safari/605.1.15' }, false],
+  ]) {
+    const view = await openWindow(storage(), 200, true, true, options);
+    assert.equal(view.document.documentElement.classList.contains('ios-safari-tab'), extraSpace);
+  }
 });
 
 test('the mobile Library tab bar stays full-size while scrolling in either direction', async () => {

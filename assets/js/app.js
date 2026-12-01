@@ -372,7 +372,9 @@
   const isIPhone = /iPhone/i.test(userAgent);
   const isIOS = /iPhone|iPad|iPod/i.test(userAgent)
     || (/Macintosh/i.test(userAgent) && window.navigator.maxTouchPoints > 1);
+  const isSafari = /Version\/[\d.]+\s+(?:Mobile\/\S+\s+)?Safari\//i.test(userAgent);
   const isAndroid = /Android/i.test(userAgent);
+  document.documentElement?.classList.toggle('ios-safari-tab', isIOS && isSafari && !standalone);
   const installGuidance = $('home-screen-install');
   const iphoneGuidance = $('home-screen-iphone');
   const androidGuidance = $('home-screen-android');
@@ -951,7 +953,7 @@
   const cameraPermissionPanel = $('camera-permission-panel');
   const cameraPermissionTitle = $('camera-permission-title');
   const cameraPermissionClose = $('camera-permission-close');
-  const isMacSafari = !isIOS && /Macintosh.*Version\/[\d.]+ Safari\//i.test(userAgent);
+  const isMacSafari = !isIOS && /Macintosh/i.test(userAgent) && isSafari;
   $('camera-permission-copy-ios').hidden = !isIOS;
   $('camera-permission-copy-mac-safari').hidden = !isMacSafari;
   $('camera-permission-copy-android').hidden = !isAndroid;
