@@ -20,7 +20,7 @@
     />
     <link
       rel="stylesheet"
-      href="assets/css/style.css?v=camera-permission-help-12"
+      href="assets/css/style.css?v=camera-permission-help-13"
     />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
@@ -38,7 +38,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=camera-permission-help-7" defer></script>
+    <script src="assets/js/app.js?v=camera-permission-help-8" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -341,10 +341,29 @@
             >
               <h3 id="camera-permission-title">Repeated camera prompts</h3>
               <p class="camera-permission-copy">
-                Open this site <strong>in Safari</strong> not the PWA. Tap the
-                <strong>Page Menu</strong> and choose
-                <strong>Website Settings → Camera → Allow</strong>. Reload and
-                try scanning again.
+                <span id="camera-permission-copy-ios" hidden>
+                  Open this site <strong>in Safari</strong> not the PWA. Tap the
+                  <strong>Page Menu</strong> and choose
+                  <strong>Website Settings → Camera → Allow</strong>. Reload and
+                  try scanning again.
+                </span>
+                <span id="camera-permission-copy-mac-safari" hidden>
+                  Open <strong>Safari → Settings → Websites → Camera</strong>.
+                  Set this site to <strong>Allow</strong>, then reload and try
+                  scanning again.
+                </span>
+                <span id="camera-permission-copy-android" hidden>
+                  Open this site in your browser. In the site's
+                  <strong>Permissions</strong>, allow <strong>Camera</strong>
+                  access. If it’s still blocked, check your browser’s camera
+                  permission in Android Settings.
+                </span>
+                <span id="camera-permission-copy-browser">
+                  Open the site controls next to the address bar or find this
+                  site in your browser’s settings. Set
+                  <strong>Camera</strong> to <strong>Allow</strong>, then reload
+                  and try scanning again.
+                </span>
               </p>
             </div>
             <button

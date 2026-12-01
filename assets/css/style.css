@@ -1660,6 +1660,8 @@ button.check-primary.connect-button {
 }
 
 .camera-permission-close {
+  --camera-close-fill: var(--camera-alert-fill);
+
   position: absolute;
   z-index: 5;
   top: var(--camera-alert-inset);
@@ -1673,12 +1675,18 @@ button.check-primary.connect-button {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    var(--camera-alert-fill) 17.5px,
+    var(--camera-close-fill) 17.5px,
     #000 18px 19.5px,
     transparent 20px
   );
   color: var(--camera-alert-text);
   transform: translate(50%, -50%);
+}
+
+.camera-permission-close:hover {
+  --camera-close-fill: color-mix(in srgb, var(--camera-alert-fill), #000 12%);
+
+  opacity: 1;
 }
 
 #camera-permission-title {

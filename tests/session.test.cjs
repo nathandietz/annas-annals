@@ -93,6 +93,44 @@ test('the iPhone Scan tab shows camera help according to the current permission'
   assert.equal(title.textContent, 'Camera access denied');
 });
 
+test('desktop and Android use the shared camera panels with device-specific instructions', async () => {
+  const cases = [
+    { userAgent: 'Windows Chrome', copy: 'browser' },
+    { userAgent: 'Macintosh Version/26.1 Safari/605.1.15', copy: 'mac-safari' },
+    { userAgent: 'Android Chrome', copy: 'android', standalone: true },
+  ];
+  for (const { userAgent, copy, standalone } of cases) {
+    const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+    let state = 'prompt';
+    const cameraPermissions = { async query() { return { state }; } };
+    const view = await openWindow(shared, 200, false, true, { userAgent, standalone, cameraPermissions });
+    const panel = view.el('camera-permission-panel');
+    const toggle = view.el('camera-permission-toggle');
+    view.handlers['mode-scan:click']();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(toggle.hidden, false, userAgent);
+    view.handlers['camera-permission-toggle:click']();
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.classList.contains('is-denied'), false);
+    for (const variant of ['browser', 'mac-safari', 'android', 'ios']) {
+      assert.equal(view.el('camera-permission-copy-' + variant).hidden, variant !== copy);
+    }
+
+    state = 'denied';
+    view.handlers['window:focus']();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(toggle.hidden, true);
+    assert.equal(panel.classList.contains('is-denied'), true);
+
+    view.handlers['camera-permission-close:click']();
+    view.scanners[1].start = async () => { throw new DOMException('Camera access was denied.', 'NotAllowedError'); };
+    await view.handlers['scan-start:click']();
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.classList.contains('is-denied'), true);
+    assert.equal(view.el('check-status').textContent, '');
+  }
+});
+
 test('the iPhone Home Screen app waits for a scan before accessing camera permission', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   let queries = 0;

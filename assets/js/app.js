@@ -907,6 +907,11 @@
   const cameraPermissionPanel = $('camera-permission-panel');
   const cameraPermissionTitle = $('camera-permission-title');
   const cameraPermissionClose = $('camera-permission-close');
+  const isMacSafari = !isIOS && /Macintosh.*Version\/[\d.]+ Safari\//i.test(userAgent);
+  $('camera-permission-copy-ios').hidden = !isIOS;
+  $('camera-permission-copy-mac-safari').hidden = !isMacSafari;
+  $('camera-permission-copy-android').hidden = !isAndroid;
+  $('camera-permission-copy-browser').hidden = isIOS || isMacSafari || isAndroid;
   let cameraPermissionState = null;
   let cameraPermissionRequest = 0;
   let cameraRequestDenied = false;
@@ -928,16 +933,17 @@
     showCameraPermissionPanel(state === 'denied' ? 'denied' : undefined);
   }
   async function refreshCameraPermission() {
-    // Let the Scan action be the first camera interaction in Home Screen apps.
-    if (!isIOS || standalone || !libraryConnected || mainView !== 'scan') return;
+    // Let the Scan action be the first camera interaction in iOS Home Screen apps.
+    if ((isIOS && standalone) || !libraryConnected || mainView !== 'scan') return;
     const request = ++cameraPermissionRequest;
     let permission;
     try { permission = await window.navigator.permissions?.query({ name: 'camera' }); }
     catch { /* Camera permission queries are unavailable in some browsers. */ }
     if (request !== cameraPermissionRequest) return;
     const state = permission?.state;
-    // iOS can still report "prompt" after a live camera request was denied.
-    setCameraPermissionHelp(cameraRequestDenied && state !== 'granted' ? 'denied' : state);
+    // Safari can still report "prompt" after a live camera request was denied.
+    const keepDenial = cameraRequestDenied && (!state || (state === 'prompt' && (isIOS || isMacSafari)));
+    setCameraPermissionHelp(keepDenial ? 'denied' : state);
   }
   cameraPermissionToggle.addEventListener('click', () => {
     showCameraPermissionPanel('prompt');
@@ -985,12 +991,12 @@
       });
       if (scanId === checkSequence) {
         $('check-preview').classList.remove('loading');
-        if (isIOS) setCameraPermissionHelp('granted');
+        setCameraPermissionHelp('granted');
       }
     } catch (error) {
       if (scanId !== checkSequence || $('check-camera').hidden) return;
       $('check-preview').classList.remove('loading');
-      if (isIOS && error.name === 'NotAllowedError') {
+      if (error.name === 'NotAllowedError') {
         cameraRequestDenied = true;
         setCameraOpen(false);
         setCameraPermissionHelp('denied', { reopen: true });
