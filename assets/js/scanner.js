@@ -93,15 +93,17 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
   function cameraError(error) {
     const message = String(error && (error.name || error.message) || error);
     if (/NotAllowed|Permission|denied/i.test(message)) {
-      return 'Camera access was denied. Allow camera access in your browser’s site settings, then try again. You can also scan a photo below.';
+      const denied = new Error('Camera access was denied. Allow camera access in your browser’s site settings, then try again. You can also scan a photo below.');
+      denied.name = 'NotAllowedError';
+      return denied;
     }
     if (/NotFound|DevicesNotFound/i.test(message)) {
-      return 'No camera was found. Connect a camera or scan a photo below.';
+      return new Error('No camera was found. Connect a camera or scan a photo below.');
     }
     if (/NotReadable|TrackStart/i.test(message)) {
-      return 'The camera is busy. Close other apps or tabs using it and try again.';
+      return new Error('The camera is busy. Close other apps or tabs using it and try again.');
     }
-    return 'Could not start the camera. Try again or scan a photo below.';
+    return new Error('Could not start the camera. Try again or scan a photo below.');
   }
 
   return {
@@ -150,7 +152,7 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
       }).catch(async error => {
         if (current !== session) return;
         await enqueue(() => release());
-        throw new Error(/HTTPS|could not load/.test(error.message || '') ? error.message : cameraError(error));
+        throw /HTTPS|could not load/.test(error.message || '') ? error : cameraError(error);
       });
     },
 

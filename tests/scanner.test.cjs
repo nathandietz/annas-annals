@@ -109,7 +109,7 @@ test('photo decoding waits for startup and stops camera before reading file', as
 
 test('camera denial surfaces actionable error and does not retry permission', async () => {
   const f = fixture({ start: async () => { throw { name: 'NotAllowedError' }; } });
-  await assert.rejects(f.scanner.start(() => {}, () => {}), /Allow camera access/);
+  await assert.rejects(f.scanner.start(() => {}, () => {}), { name: 'NotAllowedError', message: /Allow camera access/ });
   assert.equal(f.instances[0].calls.length, 1);
   assert(f.instances[0].cleared);
   assert.equal(await f.scanner.scanFile({ code: 'LIB-01001' }), 'LIB-01001');

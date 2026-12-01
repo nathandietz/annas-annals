@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [];
   const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
@@ -17,6 +17,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   window.visualViewport = visualViewport;
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
+  window.navigator.permissions = cameraPermissions;
   const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; return { ok: status === 200, status, json: async () => url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   if (google) {
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
@@ -29,6 +30,141 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo };
 }
 const sheetKey = 'annas-annals-sheet-id', sessionKey = 'annas-annals-google-session';
+test('the iPhone Scan tab shows camera help according to the current permission', async () => {
+  assert.ok(hasPageElement('#check-stage > #camera-permission-panel[hidden] + #camera-permission-close[hidden]'));
+  assert.ok(hasPageElement('#camera-permission-toggle[aria-controls="camera-permission-panel"]'));
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  let state = 'denied';
+  view.window.navigator.permissions = { async query(descriptor) {
+    assert.equal(descriptor.name, 'camera');
+    return { state };
+  } };
+  const toggle = view.el('camera-permission-toggle');
+  const panel = view.el('camera-permission-panel');
+  const title = view.el('camera-permission-title');
+  const close = view.el('camera-permission-close');
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
+  assert.equal(panel.classList.contains('is-denied'), true);
+  assert.equal(close.hidden, false);
+  assert.equal(toggle.hidden, true);
+  assert.equal(view.scanners[1].decoded, undefined);
+
+  state = 'prompt';
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, false);
+  assert.equal(panel.hidden, true);
+  assert.equal(close.hidden, true);
+  assert.equal(view.scanners[1].decoded, undefined);
+  view.handlers['camera-permission-toggle:click']();
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Repeated camera prompts');
+  assert.equal(panel.classList.contains('is-denied'), false);
+  assert.equal(close.hidden, false);
+  assert.equal(toggle.attributes['aria-expanded'], 'true');
+  view.handlers['camera-permission-close:click']();
+  assert.equal(panel.hidden, true);
+  assert.equal(close.hidden, true);
+  assert.equal(toggle.attributes['aria-expanded'], 'false');
+  view.handlers['camera-permission-toggle:click']();
+
+  state = 'denied';
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
+  assert.equal(view.el('check-photo-open').disabled, false);
+
+  state = 'granted';
+  view.handlers['window:focus']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(toggle.hidden, true);
+  assert.equal(panel.hidden, true);
+
+  state = 'denied';
+  view.handlers['window:pageshow']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.equal(title.textContent, 'Camera access denied');
+});
+
+test('the iPhone Home Screen app waits for a scan before accessing camera permission', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  let queries = 0;
+  const cameraPermissions = { async query() { queries++; return { state: 'prompt' }; } };
+  const view = await openWindow(shared, 200, true, true, { standalone: true, userAgent: 'iPhone', cameraPermissions });
+  assert.equal(view.el('scan-view').hidden, false);
+  assert.equal(queries, 0);
+  for (const event of ['window:pageshow', 'window:focus', 'document:visibilitychange']) view.handlers[event]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queries, 0);
+  assert.equal(view.scanners[1].decoded, undefined);
+
+  view.scanners[1].start = async () => { throw Object.assign(new Error('Camera access was denied.'), { name: 'NotAllowedError' }); };
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+  assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  assert.equal(queries, 0);
+});
+
+test('an iPhone camera denial reveals the steps when checking permission is unavailable', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  view.window.navigator.permissions = { async query() { throw new TypeError('Unsupported permission'); } };
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+  const start = view.scanners[1].start;
+  view.scanners[1].start = async () => { throw Object.assign(new Error('Camera access was denied.'), { name: 'NotAllowedError' }); };
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+  assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
+  assert.equal(view.el('check-status').textContent, '');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('check-photo-open').disabled, false);
+
+  view.handlers['camera-permission-close:click']();
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+
+  view.scanners[1].start = start;
+  await view.handlers['scan-start:click']();
+  assert.equal(view.el('camera-permission-panel').hidden, true);
+});
+
+test('a foreground permission query cannot restore repeat-prompt help after a camera denial', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { userAgent: 'iPhone' });
+  view.window.navigator.permissions = { async query() { return { state: 'prompt' }; } };
+  view.handlers['mode-scan:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, false);
+
+  await view.handlers['scan-start:click']();
+  view.scanners[1].decoded('9780306406157');
+  assert.equal(view.el('check-preview-isbn').hidden, false);
+  view.scanners[1].start = async () => { throw Object.assign(new Error('Camera access was denied.'), { name: 'NotAllowedError' }); };
+  await view.handlers['scan-start:click']();
+  view.handlers['document:visibilitychange']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('camera-permission-toggle').hidden, true);
+  assert.equal(view.el('camera-permission-panel').hidden, false);
+  assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
+  assert.equal(view.el('check-preview-isbn').hidden, true);
+  assert.equal(view.el('check-result').hidden, true);
+});
+
 test('a new window restores a valid session without reconnecting', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const first = await openWindow(shared), second = await openWindow(shared);
