@@ -172,7 +172,7 @@ test('an iPhone camera denial reveals the steps when checking permission is unav
   assert.equal(view.el('camera-permission-panel').hidden, false);
   assert.equal(view.el('camera-permission-title').textContent, 'Camera access denied');
   assert.equal(view.el('check-status').textContent, '');
-  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan book');
   assert.equal(view.el('check-photo-open').disabled, false);
 
   view.handlers['camera-permission-close:click']();
@@ -288,7 +288,7 @@ test('a first connection and reconnect open the selected Sheet without an indica
     assert.match(view.el('status').textContent, /^Updated at \d{1,2}:\d{2} [ap]m$/);
     if (remembered) {
       assert.equal(view.el('scan-view').hidden, false);
-      assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+      assert.equal(view.el('scan-start-title').textContent, 'Scan book');
       assert.equal(view.el('disconnect').disabled, false);
     }
     await connection;
@@ -628,7 +628,7 @@ test('the header shows the whole library count and the local time of the last up
   assert.equal(view.el('library-count').hidden, true);
   assert.equal(view.el('header-meta').hidden, true);
   assert.equal(view.el('status').textContent, '');
-  assert.equal(view.el('library-link').textContent, 'No Connected Library');
+  assert.equal(view.el('library-link').textContent, 'No connected library');
   assert.equal(view.el('add').hidden, false);
   assert.equal(view.el('add').disabled, true);
   assert.equal(view.el('library-sort').disabled, true);
@@ -676,6 +676,42 @@ test('desktop reload keeps editor controls in place while access is verified onc
   assert.equal(view.el('import-open').classList.contains('awaiting-edit-access'), false);
   view.handlers['import-open:click']();
   assert.equal(importOpened, true);
+});
+
+test('desktop catalog keeps cached edit buttons in place until Drive confirms access', async () => {
+  for (const [mode, container] of [['card', 'books'], ['list', 'catalog-rows']]) {
+    for (const cachedAccess of [true, false]) {
+      const editable = mode === 'card';
+      const shared = storage({
+        [sheetKey]: 'sheet',
+        [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }),
+        'annas-annals-view': mode
+      });
+      const tabStorage = storage();
+      const bookRows = [['id-1', '9780306406157', 'Original', 'Author']];
+      await openWindow(shared, 200, false, cachedAccess, { tabStorage, bookRows });
+
+      let finishPermission;
+      const permissionReady = new Promise(resolve => { finishPermission = resolve; });
+      const view = await openWindow(shared, 200, false, editable, {
+        tabStorage, bookRows, permissionReady, refreshDelay: () => {}
+      });
+      const currentEdit = () => view.el(container).children[0].querySelector('[data-edit-book]');
+      const edit = currentEdit();
+      assert.equal(edit.hidden, !cachedAccess, mode);
+      assert.equal(edit.disabled, true, mode);
+      assert.equal(edit.classList.contains('awaiting-edit-access'), cachedAccess, mode);
+      view.el('editor').showModal = () => { assert.fail('Edit opened before access was verified'); };
+      edit.onclick({ stopPropagation() {} });
+
+      finishPermission();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(currentEdit(), edit, mode);
+      assert.equal(edit.hidden, !editable, mode);
+      assert.equal(edit.disabled, !editable, mode);
+      assert.equal(edit.classList.contains('awaiting-edit-access'), false, mode);
+    }
+  }
 });
 
 test('an expired session is cleared and requires reconnection', async () => {
@@ -916,7 +952,7 @@ test('mobile opens scan view and viewers cannot add books', async () => {
   assert.equal(view.el('upgrade-library').disabled, true);
   assert.equal(view.el('library-sort').disabled, false);
   assert.equal(Boolean(view.el('scan-start').disabled), false);
-  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan book');
   assert.equal(view.el('scan-start').classList.contains('connect-button'), false);
   assert.equal(view.el('check-isbn-open').disabled, false);
   assert.equal(view.el('check-photo-open').disabled, false);
@@ -1077,7 +1113,7 @@ test('the scan button opens and closes the camera in the same control', async ()
   await view.handlers['scan-start:click']();
   assert.equal(view.el('check-camera').hidden, true);
   assert.equal(view.el('scan-start').attributes['aria-expanded'], 'false');
-  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan book');
   assert.match(tips.textContent, /Keep the entire barcode in view/);
 });
 
@@ -1088,7 +1124,7 @@ test('entering an ISBN manually closes the camera and opens the ISBN field', asy
   view.el('check-isbn').focus = () => {};
   await view.handlers['check-isbn-open:click']();
   assert.equal(view.el('check-camera').hidden, true);
-  assert.equal(view.el('scan-start-title').textContent, 'Scan Book');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan book');
   assert.equal(view.el('check-isbn-form').hidden, false);
   assert.equal(view.scanners[1].stops, 1);
 });
@@ -1148,7 +1184,7 @@ test('a decoded ISBN shows the result immediately alongside the scanner', async 
   assert.equal(view.el('check-result').children[0].textContent, 'Match Found');
   assert.equal(view.el('check-home').hidden, false);
   assert.equal(view.el('scan-controls').hidden, false);
-  assert.equal(view.el('scan-start-title').textContent, 'Scan Another Book');
+  assert.equal(view.el('scan-start-title').textContent, 'Scan another book');
   await view.handlers['scan-start:click']();
   assert.equal(view.el('check-result').hidden, true);
 });

@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=scan-photo-preview-2" />
+    <link rel="stylesheet" href="assets/css/style.css?v=desktop-columns-3" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -35,7 +35,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=scan-photo-preview-1" defer></script>
+    <script src="assets/js/app.js?v=desktop-columns-2" defer></script>
   </head>
   <body>
     <template id="book-row-template">
@@ -65,27 +65,27 @@
       </tr>
     </template>
     <template id="book-card-template">
-      <article class="mobile-anchor shrinkable stack book">
-        <div class="shrinkable book-content">
+      <article class="book">
+        <div class="book-content">
           <div class="book-cover card-cover" aria-hidden="true"></div>
-          <div class="shrinkable wrap-text book-details">
+          <div class="book-details">
             <h3>
               <button class="plain-button book-title-button" type="button">
                 Book title
               </button>
             </h3>
             <p data-book="author"></p>
-            <p data-book="series"></p>
             <p data-book="shelf_location"></p>
+            <p data-book="series"></p>
             <p class="duplicate-reason" hidden></p>
           </div>
         </div>
         <p class="hint" hidden>
           This book needs an ID before it can be edited.
         </p>
-        <div class="button-row book-actions">
+        <div class="book-actions action-group">
           <button
-            class="mobile-anchor icon-control secondary book-edit"
+            class="icon-control secondary book-edit"
             type="button"
             data-edit-book
             title="Edit details"
@@ -99,7 +99,7 @@
     <template id="owned-edition-template">
       <div class="owned-edition">
         <button
-          class="body-text wrap-text plain-button control-row owned-book"
+          class="body-text plain-button owned-book control-group"
           type="button"
         >
           <span class="book-cover" aria-hidden="true"> </span>
@@ -109,11 +109,11 @@
             <small class="small-text muted" data-book="edition"></small>
           </span>
         </button>
-        <p class="semibold medium-text wrap-text owned-shelf"></p>
+        <p class="semibold medium-text owned-shelf"></p>
       </div>
     </template>
     <template id="lookup-suggestion-template">
-      <div class="section-divider wrap-text lookup-suggestion">
+      <div class="section-divider lookup-suggestion">
         <p></p>
         <p class="muted lookup-source"></p>
         <button class="secondary" type="button">Use suggestion</button>
@@ -123,12 +123,7 @@
       <li></li>
     </template>
     <main id="app-page">
-      <div
-        class="click-through grid-layout"
-        id="pull-refresh"
-        aria-hidden="true"
-        hidden
-      >
+      <div class="click-through" id="pull-refresh" aria-hidden="true" hidden>
         <svg
           width="32"
           height="32"
@@ -178,18 +173,18 @@
           </g>
         </svg>
       </div>
-      <header class="bottom-divider control-row site-header">
-        <div class="shrinkable control-row brand">
+      <header class="bottom-divider site-header control-group">
+        <div class="brand control-group">
           <span class="material-symbol" aria-hidden="true">book_2</span>
-          <h1 class="medium-text semibold shrinkable">
-            <a class="block single-line" id="library-link" href="#connect"
-              >No Connected Library</a
+          <h1 class="medium-text semibold">
+            <a class="single-line" id="library-link" href="#connect"
+              >No connected library</a
             >
           </h1>
         </div>
-        <p id="header-meta" class="muted wrap-text header-meta" hidden>
+        <p id="header-meta" class="muted header-meta" hidden>
           <span
-            class="block single-line ink medium-text"
+            class="single-line ink medium-text"
             id="library-count"
             hidden
           ></span>
@@ -198,11 +193,11 @@
         </p>
         <nav
           id="mode-toggle"
-          class="control-row mode-toggle"
+          class="mode-toggle control-group"
           aria-label="Main view"
         >
           <button
-            class="mobile-anchor shrinkable muted plain-button control-row"
+            class="muted plain-button control-group"
             id="mode-scan"
             type="button"
           >
@@ -211,7 +206,7 @@
             >Check
           </button>
           <button
-            class="mobile-anchor shrinkable muted plain-button control-row"
+            class="muted plain-button control-group"
             id="mode-library"
             type="button"
           >
@@ -219,7 +214,7 @@
             >Library
           </button>
           <button
-            class="mobile-anchor shrinkable muted plain-button control-row"
+            class="muted plain-button control-group"
             id="settings-open"
             type="button"
           >
@@ -228,14 +223,11 @@
           </button>
         </nav>
       </header>
-      <section class="stack" id="scan-view" aria-label="Check a book" hidden>
+      <section id="scan-view" aria-label="Check a book" hidden>
         <div id="check-home">
-          <h2 class="semibold wrap-text page-title">Do I own This?</h2>
+          <h2 class="semibold page-title">Do I own this?</h2>
           <div id="check-stage" class="check-preview-frame">
-            <div
-              class="preview-layer overlay grid-layout scanner-mark"
-              aria-hidden="true"
-            >
+            <div class="preview-layer overlay scanner-mark" aria-hidden="true">
               <!-- EAN-13 modules for Fahrenheit 451, ISBN 9780743247221. -->
               <svg
                 width="117"
@@ -278,7 +270,7 @@
             ></button>
             <div
               id="camera-permission-panel"
-              class="semibold overlay stack camera-permission-panel"
+              class="semibold overlay camera-permission-panel"
               hidden
             >
               <h3 id="camera-permission-title">Repeated camera prompts</h3>
@@ -321,7 +313,7 @@
         <div id="scan-controls">
           <button
             id="scan-start"
-            class="body-text control-row check-primary connect-button"
+            class="body-text check-primary connect-button control-group"
             type="button"
             aria-controls="check-camera"
             aria-expanded="false"
@@ -333,7 +325,7 @@
           </button>
           <section
             id="check-result"
-            class="wrap-text panel check-result"
+            class="panel check-result"
             aria-labelledby="check-result-title"
             hidden
           >
@@ -357,7 +349,7 @@
             <div id="check-result-actions" class="check-result-actions" hidden>
               <button
                 id="check-add-edition"
-                class="body-text control-row check-primary"
+                class="body-text check-primary control-group"
                 data-add-edition
                 type="button"
                 hidden
@@ -371,7 +363,7 @@
               ></p>
             </div>
           </section>
-          <div class="button-row scan-options">
+          <div class="scan-options action-group">
             <button
               id="check-isbn-open"
               class="plain-button quiet-button"
@@ -392,7 +384,7 @@
             </button>
             <input id="check-photo" type="file" accept="image/*" hidden />
           </div>
-          <form class="grid-layout" id="check-isbn-form" hidden>
+          <form id="check-isbn-form" hidden>
             <label class="wide-field" for="check-isbn">ISBN</label>
             <input
               class="body-text"
@@ -423,13 +415,13 @@
           </p>
           <button
             id="camera-permission-toggle"
-            class="block small-text plain-button quiet-button camera-permission-toggle"
+            class="small-text plain-button quiet-button camera-permission-toggle"
             type="button"
             aria-controls="camera-permission-panel"
             aria-expanded="false"
             hidden
           >
-            Fix Repeated Camera Access Prompts
+            Fix repeated camera access prompts
           </button>
           <p class="scan-feedback muted" id="check-status" role="status"></p>
           <p
@@ -440,25 +432,20 @@
         </div>
       </section>
       <section id="library" aria-labelledby="library-title" hidden>
-        <h2 id="library-title" class="semibold wrap-text page-title">
-          Library
-        </h2>
-        <div class="stack toolbar">
-          <div class="control-row library-tools">
-            <div
-              id="library-search"
-              class="shrinkable control-row catalog-search"
-            >
-              <search class="shrinkable search-wrap">
+        <h2 id="library-title" class="semibold page-title">Library</h2>
+        <div class="toolbar">
+          <div class="library-tools control-group">
+            <div id="library-search" class="catalog-search control-group">
+              <search class="search-wrap">
                 <span class="material-symbol muted" aria-hidden="true"
                   >search</span
                 >
                 <input
-                  class="block body-text"
+                  class="body-text"
                   id="search"
                   type="search"
-                  placeholder="Search your Library"
-                  aria-label="Search your Library"
+                  placeholder="Search your library"
+                  aria-label="Search your library"
                   autocomplete="off"
                   disabled
                 />
@@ -509,7 +496,7 @@
             All books
           </button>
         </div>
-        <div class="control-row mobile-sort">
+        <div class="mobile-sort control-group">
           <label for="library-sort">Sort by</label
           ><select id="library-sort" disabled>
             <option value="">Recently added</option>
@@ -522,7 +509,7 @@
           <button
             type="button"
             id="signin"
-            class="body-text control-row check-primary connect-button"
+            class="body-text check-primary connect-button control-group"
           >
             <span id="signin-title">Connect Google Sheet</span>
             <span id="signin-subtitle" class="small-text connect-subtitle"
@@ -547,7 +534,7 @@
             class="medium-text app-intro"
             aria-labelledby="home-screen-title"
           >
-            <h2 id="home-screen-title">Add to Home Screen</h2>
+            <h2 id="home-screen-title">Add to home screen</h2>
             <p id="home-screen-iphone">
               On iPhone, open Safari’s Share menu and tap
               <strong>Add to Home Screen</strong>. Turn on
@@ -563,7 +550,15 @@
         <div id="catalog-content" hidden>
           <p id="library-empty" class="muted empty-state" hidden></p>
           <div id="books" class="books"></div>
-          <table id="catalog-table" class="catalog-table" hidden>
+          <table id="catalog-table" hidden>
+            <colgroup>
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col" data-sort="title">
@@ -575,6 +570,14 @@
                       >unfold_more</span
                     >
                   </button>
+                  <span
+                    class="column-resize"
+                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize Title and Author columns"
+                    tabindex="0"
+                  ></span>
                 </th>
                 <th scope="col" data-sort="author">
                   <button class="plain-button sort-button" type="button">
@@ -585,6 +588,14 @@
                       >unfold_more</span
                     >
                   </button>
+                  <span
+                    class="column-resize"
+                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize Author and Publisher columns"
+                    tabindex="0"
+                  ></span>
                 </th>
                 <th scope="col" data-sort="publisher">
                   <button class="plain-button sort-button" type="button">
@@ -595,6 +606,14 @@
                       >unfold_more</span
                     >
                   </button>
+                  <span
+                    class="column-resize"
+                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize Publisher and Category columns"
+                    tabindex="0"
+                  ></span>
                 </th>
                 <th scope="col" data-sort="category">
                   <button class="plain-button sort-button" type="button">
@@ -605,6 +624,14 @@
                       >unfold_more</span
                     >
                   </button>
+                  <span
+                    class="column-resize"
+                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize Category and Location columns"
+                    tabindex="0"
+                  ></span>
                 </th>
                 <th scope="col" data-sort="shelf_location">
                   <button class="plain-button sort-button" type="button">
@@ -624,9 +651,7 @@
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
-        <h2 id="settings-title" class="semibold wrap-text page-title">
-          Settings
-        </h2>
+        <h2 id="settings-title" class="semibold page-title">Settings</h2>
         <section
           class="section-divider settings-group"
           aria-labelledby="app-title"
@@ -642,18 +667,18 @@
           class="section-divider settings-group"
           aria-labelledby="connection-title"
         >
-          <h3 id="connection-title">Library Connection</h3>
-          <div class="button-row settings-action-row">
+          <h3 id="connection-title">Library connection</h3>
+          <div class="settings-action-row action-group">
             <button type="button" id="new-library" class="secondary" disabled>
-              Create New Library
+              Create new library
             </button>
             <button type="button" id="choose-sheet" class="secondary" disabled>
-              Choose Different Library
+              Choose different library
             </button>
           </div>
-          <div class="button-row settings-action-row">
+          <div class="settings-action-row action-group">
             <button type="button" id="disconnect" class="secondary" disabled>
-              Disconnect Session
+              Disconnect session
             </button>
             <button
               type="button"
@@ -661,10 +686,10 @@
               class="secondary"
               disabled
             >
-              Expire Session
+              Expire session
             </button>
           </div>
-          <label class="small-text control-row settings-switch">
+          <label class="small-text settings-switch control-group">
             <strong>Remember my Google account</strong>
             <input
               id="remember-google-account"
@@ -684,7 +709,7 @@
           aria-labelledby="covers-title"
         >
           <h3 id="covers-title">Book covers</h3>
-          <label class="small-text control-row settings-switch">
+          <label class="small-text settings-switch control-group">
             <strong>Show blue book thumbnails</strong>
             <input id="show-fallback-covers" type="checkbox" role="switch" />
           </label>
@@ -695,7 +720,7 @@
           aria-labelledby="tools-title"
         >
           <h3 id="tools-title">Library tools</h3>
-          <div class="button-row settings-action-row">
+          <div class="settings-action-row action-group">
             <button
               id="duplicates-toggle"
               class="secondary"
@@ -713,7 +738,7 @@
               Update library
             </button>
           </div>
-          <div id="transfer-actions" class="button-row settings-action-row">
+          <div id="transfer-actions" class="settings-action-row action-group">
             <button type="button" id="import-open" class="secondary" disabled>
               Import CSV</button
             ><button type="button" id="export-csv" class="secondary" disabled>
@@ -732,7 +757,7 @@
           >CSV file <input type="file" id="import-file" accept=".csv,text/csv"
         /></label>
         <p id="import-status" role="status" aria-live="polite"></p>
-        <div class="actions dialog-actions">
+        <div class="dialog-actions action-group">
           <button id="import-cancel" class="secondary" type="button">
             Cancel</button
           ><button id="import-confirm" type="button" disabled>
@@ -752,7 +777,7 @@
               maxlength="200"
               value="My Library"
           /></label>
-          <div class="actions dialog-actions">
+          <div class="dialog-actions action-group">
             <button id="cancel-new-library" class="secondary" type="button">
               Cancel</button
             ><button type="submit">Create library</button>
@@ -774,15 +799,15 @@
           the library columns. The app checks for conflicts first. Back up your
           Sheet and pause other edits before continuing.
         </p>
-        <div class="actions dialog-actions">
+        <div class="dialog-actions action-group">
           <button id="cancel-upgrade" class="secondary" type="button">
             Cancel</button
           ><button id="confirm-upgrade" type="button">Update library</button>
         </div>
       </dialog>
       <dialog id="editor" aria-labelledby="editor-title">
-        <form class="stack" id="book-form">
-          <div class="bottom-divider grid-layout control-row dialog-header">
+        <form id="book-form">
+          <div class="bottom-divider dialog-header control-group">
             <button type="button" id="close-editor" class="secondary" hidden>
               ‹ Library
             </button>
@@ -811,30 +836,20 @@
               >
             </button>
           </div>
-          <p
-            class="wrap-text"
-            id="form-status"
-            role="status"
-            aria-live="polite"
-          ></p>
+          <p id="form-status" role="status" aria-live="polite"></p>
           <div class="editor-body" id="editor-body">
-            <div id="book-intro" class="grid-layout book-intro">
+            <div id="book-intro" class="book-intro">
               <div
                 id="book-cover-panel"
                 class="book-cover details-cover"
                 aria-hidden="true"
               ></div>
               <div id="book-details-heading" hidden>
-                <h3 class="wrap-text" id="book-details-title" tabindex="-1">
-                  Book title
-                </h3>
-                <p
-                  class="semibold body-text wrap-text"
-                  id="book-details-author"
-                ></p>
-                <p class="muted wrap-text" id="book-details-summary"></p>
+                <h3 id="book-details-title" tabindex="-1">Book title</h3>
+                <p class="semibold body-text" id="book-details-author"></p>
+                <p class="muted" id="book-details-summary"></p>
               </div>
-              <div id="book-primary-fields" class="grid-layout book-fields">
+              <div id="book-primary-fields" class="book-fields">
                 <label class="wide-field"
                   >Title <input type="text" name="title" required
                 /></label>
@@ -861,18 +876,14 @@
                 <h3>Your copy</h3>
                 <dl id="book-details-copy">
                   <div
-                    class="grid-layout book-detail-row"
+                    class="book-detail-row"
                     data-detail="shelf_location"
                     hidden
                   >
                     <dt>Shelf location</dt>
                     <dd></dd>
                   </div>
-                  <div
-                    class="grid-layout book-detail-row"
-                    data-detail="notes"
-                    hidden
-                  >
+                  <div class="book-detail-row" data-detail="notes" hidden>
                     <dt>Notes</dt>
                     <dd></dd>
                   </div>
@@ -884,7 +895,7 @@
                 hidden
               >
                 <h3>Description</h3>
-                <p class="wrap-text" id="book-details-description"></p>
+                <p id="book-details-description"></p>
               </section>
               <section
                 id="book-edition-section"
@@ -893,43 +904,27 @@
               >
                 <h3>Edition details</h3>
                 <dl id="book-details-edition">
-                  <div
-                    class="grid-layout book-detail-row"
-                    data-detail="publisher"
-                    hidden
-                  >
+                  <div class="book-detail-row" data-detail="publisher" hidden>
                     <dt>Publisher</dt>
                     <dd></dd>
                   </div>
-                  <div
-                    class="grid-layout book-detail-row"
-                    data-detail="language"
-                    hidden
-                  >
+                  <div class="book-detail-row" data-detail="language" hidden>
                     <dt>Language</dt>
                     <dd></dd>
                   </div>
-                  <div
-                    class="grid-layout book-detail-row"
-                    data-detail="series_name"
-                    hidden
-                  >
+                  <div class="book-detail-row" data-detail="series_name" hidden>
                     <dt>Series</dt>
                     <dd></dd>
                   </div>
                   <div
-                    class="grid-layout book-detail-row"
+                    class="book-detail-row"
                     data-detail="volume_number"
                     hidden
                   >
                     <dt>Volume</dt>
                     <dd></dd>
                   </div>
-                  <div
-                    class="grid-layout book-detail-row"
-                    data-detail="isbn"
-                    hidden
-                  >
+                  <div class="book-detail-row" data-detail="isbn" hidden>
                     <dt>ISBN</dt>
                     <dd></dd>
                   </div>
@@ -942,7 +937,7 @@
                 class="section-divider book-detail-section"
               >
                 <summary>Edition details</summary>
-                <div class="grid-layout book-fields">
+                <div class="book-fields">
                   <label
                     >Publisher <input type="text" name="publisher"
                   /></label>
@@ -972,7 +967,7 @@
                       inputmode="numeric"
                       autocomplete="off"
                   /></label>
-                  <div id="lookup-actions" class="actions wide-field">
+                  <div id="lookup-actions" class="wide-field action-group">
                     <button type="button" id="scan" class="secondary">
                       Scan barcode</button
                     ><button type="button" id="lookup" class="secondary">
@@ -1013,7 +1008,7 @@
                 class="section-divider book-detail-section"
               >
                 <summary>Description and notes</summary>
-                <div class="grid-layout book-fields">
+                <div class="book-fields">
                   <label class="wide-field">
                     Description
                     <textarea name="description" rows="3"></textarea>
@@ -1038,9 +1033,9 @@
         </form>
       </dialog>
       <footer class="section-divider muted app-footer">
-        <nav class="button-row policy-links" aria-label="App policies">
-          <a href="privacy.html">Privacy Policy</a>
-          <a href="terms.html">Terms of Service</a>
+        <nav class="policy-links action-group" aria-label="App policies">
+          <a href="privacy.html">Privacy policy</a>
+          <a href="terms.html">Terms of service</a>
         </nav>
       </footer>
     </main>

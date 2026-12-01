@@ -319,7 +319,7 @@ test('cards show identification and shelf information while details retain the o
     initialRow: ['id-1','9780306406157','Original','Author','English','Notes','2026-01-01','Publisher','1991','Top shelf','Fiction','Description','Series','2','240','2026-01-01']
   });
   const details = f.element('books').children[0].children[0].children.find(child => child.classList.contains('book-details'));
-  assert.deepEqual(details.children.filter(child => !child.hidden).map(child => child.textContent), ['Original','Author','Series · Vol. 2','Top shelf']);
+  assert.deepEqual(details.children.filter(child => !child.hidden).map(child => child.textContent), ['Original','Author','Shelf: Top shelf','Series · Vol. 2']);
   f.element('books').children[0].onclick();
   assert.equal(f.form.elements.publisher.value, 'Publisher');
   assert.equal(f.form.elements.category.value, 'Fiction');
@@ -352,6 +352,12 @@ test('catalog list binds HTML template fields, sort controls, and literal titles
   assert.equal(titleHeader().getAttribute('aria-sort'), 'ascending');
   titleHeader().querySelector('button').onclick();
   assert.equal(titleHeader().getAttribute('aria-sort'), 'descending');
+  assert.equal(titleHeader().querySelector('.sort-indicator').textContent, 'expand_more');
+  const authorHeader = table().querySelectorAll('[data-sort]')[1];
+  authorHeader.querySelector('button').onclick();
+  assert.equal(titleHeader().getAttribute('aria-sort'), null);
+  assert.equal(titleHeader().querySelector('.sort-indicator').textContent, 'unfold_more');
+  assert.equal(authorHeader.querySelector('.sort-indicator').textContent, 'expand_less');
   row().querySelector('.book-title-button').onclick({ stopPropagation() {} });
   assert.equal(f.element('book-details-title').textContent, title);
 });
@@ -528,7 +534,7 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   assert.equal(row[9], '');
   assert.equal(result.children[0].textContent, 'Added to your library');
   assert.equal(result.children[1].textContent, 'Original · Author');
-  assert.equal(f.element('scan-start-title').textContent, 'Scan Another Book');
+  assert.equal(f.element('scan-start-title').textContent, 'Scan another book');
 });
 
 test('a title and author match with no saved ISBN explains the missing ISBN', async () => {
