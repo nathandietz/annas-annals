@@ -51,12 +51,15 @@
   const sheetNameKey = 'annas-annals-sheet-name';
   const sessionKey = 'annas-annals-google-session';
   const expiredSheetKey = 'annas-annals-expired-sheet';
+  const rememberAccountKey = 'annas-annals-remember-google-account';
+  const reconnectAccountKey = 'annas-annals-google-reconnect-account';
   const cacheKey = 'annas-annals-catalog-snapshot';
   const editAccessKey = 'annas-annals-edit-access';
   let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = 16;
   let rememberedSheet = '', rememberedSheetName = '';
   let editingBook = null, viewMode = 'card', duplicatesMode = false, sortField = '', sortDirection = 1;
   let connectionAttempt = 0;
+  let reconnecting = false;
   let reconnectWithAccountChooser = false;
   let sessionExpiresAt, sessionExpiryTimer;
   let sessionExpired = false;
@@ -71,6 +74,10 @@
     sessionExpired = Boolean(rememberedSheet && localStorage.getItem(expiredSheetKey) === rememberedSheet);
   } catch {}
   rememberedSheetName = readRememberedSheetName(rememberedSheet);
+  function remembersGoogleAccount() {
+    try { return localStorage.getItem(rememberAccountKey) === 'true'; } catch { return false; }
+  }
+  $('remember-google-account').checked = remembersGoogleAccount();
   const scanner = createLibraryScanner();
   const checkScanner = createLibraryScanner('check-qr-reader');
   const scanGuidance = 'Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.';
@@ -112,12 +119,14 @@
   const formStatus = message => { $('form-status').textContent = message; };
   function message(error) { return error?.message || 'Something went wrong. Please try again.'; }
   function updateConnect() {
-    const title = rememberedSheet ? 'Reconnect to ' + (rememberedSheetName || 'Google Sheet') : 'Connect Google Sheet';
-    const subtitle = sessionExpired ? 'Google authorization expired.'
+    const title = reconnecting ? 'Reconnecting…' : rememberedSheet ? 'Reconnect to ' + (rememberedSheetName || 'Google Sheet') : 'Connect Google Sheet';
+    const subtitle = reconnecting ? 'Opening your Google Sheet.' : sessionExpired ? 'Google authorization expired.'
       : !rememberedSheet ? 'Choose a spreadsheet from Google Drive.'
       : rememberedSheetName ? 'Sign in to reopen your library.' : 'Sign in to reopen your last library.';
     $('signin-title').textContent = title;
     $('signin-subtitle').textContent = subtitle;
+    $('signin').setAttribute('aria-busy', String(reconnecting));
+    $('scan-start').setAttribute('aria-busy', String(reconnecting));
     if (!libraryConnected) {
       $('scan-start-title').textContent = title;
       $('scan-start-subtitle').textContent = subtitle;
@@ -126,6 +135,10 @@
       $(id).disabled = !libraryConnected;
     }
     $('disconnect').disabled = !libraryConnected && !rememberedSheet;
+  }
+  function setReconnecting(value) {
+    reconnecting = value;
+    updateConnect();
   }
   function readRememberedSheetName(id) {
     if (!id) return '';
@@ -141,7 +154,10 @@
     if (id && typeof title === 'string' && title.trim()) rememberedSheetName = title.trim();
     try {
       if (id) localStorage.setItem(storageKey, id);
-      else localStorage.removeItem(storageKey);
+      else {
+        localStorage.removeItem(storageKey);
+        localStorage.removeItem(reconnectAccountKey);
+      }
       if (id && rememberedSheetName) localStorage.setItem(sheetNameKey, JSON.stringify({ id, name: rememberedSheetName }));
       else localStorage.removeItem(sheetNameKey);
     } catch {}
@@ -200,10 +216,12 @@
     $('settings-connect-status').hidden = true;
     $('check-status').textContent = '';
     setMainView(mainView);
+    rememberReconnectAccount();
   }
   updateConnect();
   function clearSession({ removeSavedSession = true, expired = false } = {}) {
     connectionAttempt++;
+    reconnecting = false;
     canEdit = false;
     clearTimeout(sessionExpiryTimer);
     sessionExpiresAt = undefined;
@@ -235,6 +253,32 @@
   }
   function readSavedSession() {
     try { return JSON.parse(localStorage.getItem(sessionKey) || 'null'); } catch {}
+  }
+  function readReconnectAccount(id) {
+    if (!remembersGoogleAccount()) return '';
+    try {
+      const account = JSON.parse(localStorage.getItem(reconnectAccountKey) || 'null');
+      if (account?.id === id && typeof account.email === 'string') return account.email;
+    } catch {}
+    return '';
+  }
+  async function rememberReconnectAccount() {
+    if (!libraryConnected || !token || !sheetId || !remembersGoogleAccount()) return;
+    const accessToken = token, id = sheetId;
+    try {
+      const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+        headers: { Authorization: 'Bearer ' + accessToken }
+      });
+      if (!response.ok) return;
+      const { user } = await response.json();
+      if (token !== accessToken || sheetId !== id || !remembersGoogleAccount() ||
+          readSavedSession()?.token !== accessToken || localStorage.getItem(storageKey) !== id) return;
+      if (typeof user?.emailAddress === 'string' && user.emailAddress.trim()) {
+        localStorage.setItem(reconnectAccountKey, JSON.stringify({ id, email: user.emailAddress.trim() }));
+      } else {
+        localStorage.removeItem(reconnectAccountKey);
+      }
+    } catch { /* Reconnect is still available without an account hint. */ }
   }
   function setSessionExpired(expired) {
     sessionExpired = expired;
@@ -1171,8 +1215,33 @@
     }
     } finally { creatingLibrary = false; }
   }
+  async function reconnectLibrary(session, id, attempt) {
+    try {
+      const catalog = await loadCatalog({ id, accessToken: session.token });
+      if (attempt !== connectionAttempt) return;
+      useGoogleSession(session);
+      sheetId = id;
+      const updatedAt = Date.now();
+      applyCatalog(catalog, updatedAt);
+      showLibrary();
+      showCatalogUpdated(updatedAt);
+    } catch (error) {
+      if (attempt !== connectionAttempt) return;
+      if ([401, 403, 404].includes(error.status)) {
+        try { if (readSavedSession()?.token === session.token) localStorage.removeItem(sessionKey); } catch {}
+      }
+      if (error.status === 403 || error.status === 404) {
+        reconnectWithAccountChooser = true;
+        connectionStatus('Could not open the saved Sheet. Tap Reconnect to choose another Google account.');
+      } else {
+        connectionStatus('Could not open the remembered Sheet: ' + message(error));
+      }
+    } finally {
+      if (attempt === connectionAttempt) setReconnecting(false);
+    }
+  }
   function connect(mode = 'connect', libraryName = '') {
-    if (busy) return;
+    if (busy || reconnecting) return;
     if (mode === 'choose') {
       checkSessionExpiry();
       if (!libraryConnected || !token) return;
@@ -1187,36 +1256,58 @@
       else connectionStatus('Google Picker is still loading. Please try again.');
       return;
     }
+    const reconnectSheet = mode === 'connect' ? rememberedSheet : '';
+    const preferRecentAccount = reconnectSheet && !reconnectWithAccountChooser;
+    const savedSession = preferRecentAccount ? readSavedSession() : undefined;
+    if (savedSession?.token && Number.isFinite(savedSession.expiresAt) && savedSession.expiresAt > Date.now() + 30000) {
+      setReconnecting(true);
+      return reconnectLibrary(savedSession, reconnectSheet, attempt);
+    }
     if (!window.google?.accounts?.oauth2 || !window.gapi) { connectionStatus('Google sign-in is still loading. Please try again.'); return; }
-    const reconnect = Boolean(rememberedSheet) && mode === 'connect';
-    const client = google.accounts.oauth2.initTokenClient({ client_id: config.clientId, scope, callback: async response => {
+    const loginHint = preferRecentAccount ? readReconnectAccount(reconnectSheet) : '';
+    const failAuthorization = text => {
       if (attempt !== connectionAttempt) return;
-      if (response.error) { connectionStatus('Google authorization was not completed: ' + response.error); return; }
-      const session = { token: response.access_token, expiresAt: Date.now() + Number(response.expires_in) * 1000 };
-      if (mode === 'create') {
-        useGoogleSession(session);
-        try { await createLibrary(libraryName); } catch (error) { connectionStatus(message(error)); }
-        return;
-      }
-      if (reconnect) {
-        useGoogleSession(session);
-        sheetId = rememberedSheet;
-        try { await refresh({ minimumIndicatorTime: 0 }); if (attempt === connectionAttempt) showLibrary(); }
-        catch (error) {
+      connectionAttempt++;
+      if (reconnectSheet) setReconnecting(false);
+      connectionStatus(text);
+    };
+    if (reconnectSheet) setReconnecting(true);
+    try {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: config.clientId,
+        scope,
+        error_callback: ({ type }) => {
+          if (type === 'popup_closed') failAuthorization('Google sign-in was closed. Please try again.');
+          else if (type === 'popup_failed_to_open') failAuthorization('Google sign-in could not open. Allow popups for this site and try again.');
+          else failAuthorization('Google sign-in could not complete. Please try again.');
+        },
+        callback: async response => {
           if (attempt !== connectionAttempt) return;
-          sheetId = '';
-          if (error.status === 403 || error.status === 404) {
-            reconnectWithAccountChooser = true;
-            connectionStatus('Could not open the saved Sheet. Tap Reconnect to choose another Google account.');
-          } else {
-            connectionStatus('Could not open the remembered Sheet: ' + message(error));
+          if (response.error || !response.access_token) {
+            if (loginHint && ['account_selection_required', 'login_required', 'interaction_required', 'consent_required'].includes(response.error)) {
+              reconnectWithAccountChooser = true;
+              failAuthorization('Tap Reconnect to choose your Google account.');
+            } else {
+              failAuthorization('Google authorization was not completed' + (response.error ? ': ' + response.error : '.'));
+            }
+            return;
           }
+          const session = { token: response.access_token, expiresAt: Date.now() + Number(response.expires_in) * 1000 };
+          if (mode === 'create') {
+            useGoogleSession(session);
+            try { await createLibrary(libraryName); } catch (error) { connectionStatus(message(error)); }
+            return;
+          }
+          if (reconnectSheet) return reconnectLibrary(session, reconnectSheet, attempt);
+          loadPicker(session, attempt);
         }
-        return;
-      }
-      loadPicker(session, attempt);
-    }});
-    client.requestAccessToken({ prompt: reconnect && !reconnectWithAccountChooser ? '' : 'select_account' });
+      });
+      const options = { prompt: preferRecentAccount ? '' : 'select_account' };
+      if (loginHint) options.login_hint = loginHint;
+      client.requestAccessToken(options);
+    } catch {
+      failAuthorization('Google sign-in could not start. Please try again.');
+    }
   }
   async function restoreSession() {
     if (!rememberedSheet) { showDisconnectedLibrary(); return; }
@@ -1301,10 +1392,24 @@
   });
   $('new-library').addEventListener('click', requestNewLibrary);
   $('settings-open').addEventListener('click', () => setMainView('settings'));
+  $('remember-google-account').addEventListener('change', () => {
+    try {
+      if ($('remember-google-account').checked) {
+        localStorage.setItem(rememberAccountKey, 'true');
+        return rememberReconnectAccount();
+      }
+      localStorage.removeItem(rememberAccountKey);
+      localStorage.removeItem(reconnectAccountKey);
+    } catch {
+      $('remember-google-account').checked = remembersGoogleAccount();
+      connectionStatus('Could not save your reconnect preference in this browser.');
+    }
+  });
   $('disconnect').addEventListener('click', () => { rememberSheet(''); clearSession(); });
   $('expire-session').addEventListener('click', () => expireSession(token));
   window.addEventListener('storage', event => {
-    if (event.key !== sessionKey || event.newValue || !token) return;
+    const sheetForgottenWhileReconnecting = reconnecting && event.key === storageKey && !event.newValue;
+    if (!sheetForgottenWhileReconnecting && (event.key !== sessionKey || event.newValue || !token)) return;
     try {
       const savedSheet = localStorage.getItem(storageKey) || '';
       if (savedSheet && JSON.parse(event.oldValue || 'null')?.token !== token) return;

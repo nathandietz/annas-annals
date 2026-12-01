@@ -87,7 +87,8 @@ h2 {
   display: none;
 }
 
-#status.is-refreshing::before {
+#status.is-refreshing::before,
+.connect-button[aria-busy="true"] > :first-child::before {
   display: inline-block;
   inline-size: 1em;
   block-size: 1em;
@@ -130,7 +131,8 @@ h2 {
     animation: pull-spinner-exit 275ms linear both;
   }
 
-  #status.is-refreshing::before {
+  #status.is-refreshing::before,
+  .connect-button[aria-busy="true"] > :first-child::before {
     animation: catalog-spin 0.8s steps(8) infinite;
   }
 
@@ -897,7 +899,7 @@ button.upgrade-button:enabled:hover {
   font-size: 11px;
 }
 
-.cover-setting {
+.settings-switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -910,13 +912,13 @@ button.upgrade-button:enabled:hover {
   cursor: pointer;
 }
 
-.cover-setting .hint {
+.settings-switch .hint {
   display: block;
   margin: 4px 0 0;
   font-weight: 400;
 }
 
-.cover-setting input {
+.settings-switch input {
   appearance: none;
   display: block;
   flex: 0 0 42px;
@@ -930,7 +932,7 @@ button.upgrade-button:enabled:hover {
   cursor: pointer;
 }
 
-.cover-setting input::before {
+.settings-switch input::before {
   content: "";
   display: block;
   width: 20px;
@@ -941,7 +943,7 @@ button.upgrade-button:enabled:hover {
   transition: transform 0.15s ease;
 }
 
-.cover-setting input:checked::before {
+.settings-switch input:checked::before {
   transform: translateX(18px);
 }
 
@@ -1481,11 +1483,11 @@ button.quiet-button {
   transform: rotate(45deg);
 }
 
-.cover-setting input:checked {
+.settings-switch input:checked {
   background: #24823e;
 }
 
-.cover-setting input:focus-visible {
+.settings-switch input:focus-visible {
   outline: 2px solid var(--muted);
   outline-offset: 3px;
 }
@@ -1622,6 +1624,10 @@ button.check-primary.connect-button {
   flex-direction: column;
   gap: 4px;
   overflow-wrap: anywhere;
+}
+
+button.connect-button[aria-busy="true"] {
+  cursor: progress;
 }
 
 .connect-subtitle {

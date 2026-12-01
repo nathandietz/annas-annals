@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [];
   const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
@@ -18,7 +18,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
   window.navigator.permissions = cameraPermissions;
-  const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; return { ok: status === 200, status, json: async () => url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; return { ok: status === 200, status, json: async () => url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   if (google) {
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
     Object.assign(context, { google, gapi });
@@ -239,10 +239,10 @@ test('both connection buttons remember the last opened Sheet name across visits'
   }
 });
 function googlePickerFixture() {
-  let authorize, pickSheet, pickerToken, authorizationPrompt;
+  let authorize, authorizationError, pickSheet, pickerToken, authorizationPrompt, loginHint;
   let authorizationRequests = 0;
   const google = {
-    accounts: { oauth2: { initTokenClient: ({ callback }) => ({ requestAccessToken(options) { authorizationRequests++; authorize = callback; authorizationPrompt = options?.prompt; } }) } },
+    accounts: { oauth2: { initTokenClient: ({ callback, error_callback }) => ({ requestAccessToken(options) { authorizationRequests++; authorize = callback; authorizationError = error_callback; authorizationPrompt = options?.prompt; loginHint = options?.login_hint; } }) } },
     picker: {
       ViewId: { SPREADSHEETS: 'spreadsheets' }, Action: { PICKED: 'picked' },
       DocsView: class { setOwnedByMe() { return this; } },
@@ -263,6 +263,8 @@ function googlePickerFixture() {
     pickSheet: result => pickSheet(result),
     authorizationRequests: () => authorizationRequests,
     authorizationPrompt: () => authorizationPrompt,
+    loginHint: () => loginHint,
+    authorizationError: error => authorizationError(error),
     pickerToken: () => pickerToken
   };
 }
@@ -304,6 +306,71 @@ test('reconnect offers account selection on retry when the current account canno
   await authorize({ access_token: 'right-account', expires_in: 120 });
   assert.equal(view.el('connect').hidden, true);
 });
+test('reconnect can remember the active Google account with consent and recover from a closed popup', async () => {
+  const preferenceKey = 'annas-annals-remember-google-account';
+  const accountKey = 'annas-annals-google-reconnect-account';
+  const accountEmail = 'reader@example.test';
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'first', expiresAt: Date.now() + 120000 }) });
+  const auth = googlePickerFixture();
+  const options = { google: auth.google, gapi: auth.gapi, accountEmail };
+  const connected = await openWindow(shared, 200, false, true, options);
+  assert.equal(connected.requests.some(({ url }) => url.includes('/drive/v3/about?')), false);
+  connected.el('remember-google-account').checked = true;
+  await connected.handlers['remember-google-account:change']();
+  assert.equal(shared.getItem(preferenceKey), 'true');
+  assert.deepEqual(JSON.parse(shared.getItem(accountKey)), { id: 'sheet', email: accountEmail });
+
+  shared.removeItem(sessionKey);
+  const disconnected = await openWindow(shared, 200, false, true, options);
+  disconnected.handlers['signin:click']();
+  assert.equal(auth.loginHint(), accountEmail);
+  assert.equal(auth.authorizationPrompt(), '');
+  assert.equal(disconnected.el('signin').attributes['aria-busy'], 'true');
+  disconnected.handlers['signin:click']();
+  assert.equal(auth.authorizationRequests(), 1);
+  auth.authorizationError({ type: 'popup_closed' });
+  assert.equal(disconnected.el('signin').attributes['aria-busy'], 'false');
+  assert.match(disconnected.el('connect-status').textContent, /closed/);
+  disconnected.handlers['signin:click']();
+  await auth.authorize({ error: 'account_selection_required' });
+  disconnected.handlers['signin:click']();
+  assert.equal(auth.authorizationPrompt(), 'select_account');
+  assert.equal(auth.loginHint(), undefined);
+  await auth.authorize({ access_token: 'second', expires_in: 120 });
+  assert.equal(disconnected.el('connect').hidden, true);
+  assert.equal(disconnected.el('signin').attributes['aria-busy'], 'false');
+  disconnected.el('remember-google-account').checked = false;
+  await disconnected.handlers['remember-google-account:change']();
+  assert.equal(shared.getItem(accountKey), null);
+});
+
+test('reconnect reuses a valid session saved by another tab without opening Google auth', async () => {
+  const shared = storage({ [sheetKey]: 'sheet' });
+  const auth = googlePickerFixture();
+  const view = await openWindow(shared, 200, false, true, auth);
+  shared.setItem(sessionKey, JSON.stringify({ token: 'other-tab', expiresAt: Date.now() + 120000 }));
+  const connected = view.handlers['signin:click']();
+  assert.equal(view.el('signin').attributes['aria-busy'], 'true');
+  await connected;
+  assert.equal(auth.authorizationRequests(), 0);
+  assert.equal(view.el('connect').hidden, true);
+  assert.equal(view.el('signin').attributes['aria-busy'], 'false');
+});
+
+test('disconnecting in another tab cancels a pending reconnect', async () => {
+  const shared = storage({ [sheetKey]: 'sheet' });
+  const auth = googlePickerFixture();
+  const view = await openWindow(shared, 200, false, true, auth);
+  view.handlers['signin:click']();
+  assert.equal(view.el('signin').attributes['aria-busy'], 'true');
+  shared.removeItem(sheetKey);
+  view.handlers['window:storage']({ key: sheetKey, newValue: null });
+  await auth.authorize({ access_token: 'late-response', expires_in: 120 });
+  assert.equal(shared.getItem(sessionKey), null);
+  assert.equal(view.el('connect').hidden, false);
+  assert.equal(view.el('signin').attributes['aria-busy'], 'false');
+});
+
 test('Settings switches to a different library only after its Sheet can be loaded', async () => {
   const initialSession = JSON.stringify({ token: 'original-token', expiresAt: Date.now() + 120000 });
   const shared = storage({ [sheetKey]: 'original', [sessionKey]: initialSession });

@@ -18,10 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link
-      rel="stylesheet"
-      href="assets/css/style.css?v=camera-permission-help-18"
-    />
+    <link rel="stylesheet" href="assets/css/style.css?v=google-reconnect-1" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -38,7 +35,7 @@
     <script src="assets/js/csv.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=1" defer></script>
-    <script src="assets/js/app.js?v=camera-permission-help-9" defer></script>
+    <script src="assets/js/app.js?v=google-reconnect-1" defer></script>
   </head>
   <body>
     <template id="catalog-search-template">
@@ -554,11 +551,24 @@
               Expire Session
             </button>
           </div>
+          <label class="settings-switch">
+            <strong>Remember my Google account</strong>
+            <input
+              id="remember-google-account"
+              type="checkbox"
+              role="switch"
+              aria-describedby="remember-google-account-help"
+            />
+          </label>
+          <p id="remember-google-account-help" class="hint">
+            Saves your Google email in this browser so Google can skip account
+            selection when reconnecting.
+          </p>
           <p id="settings-connect-status" class="hint" role="status" hidden></p>
         </section>
         <section class="settings-group" aria-labelledby="covers-title">
           <h3 id="covers-title">Book covers</h3>
-          <label class="cover-setting">
+          <label class="settings-switch">
             <strong>Show blue book thumbnails</strong>
             <input id="show-fallback-covers" type="checkbox" role="switch" />
           </label>

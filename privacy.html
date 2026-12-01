@@ -13,7 +13,7 @@
         <a href="terms.html">Terms of Service</a>
       </nav>
       <h1>Privacy Policy</h1>
-      <p>Last updated <time datetime="2026-11-23">November 23, 2026</time></p>
+      <p>Last updated <time datetime="2026-12-01">December 1, 2026</time></p>
       <p>
         Anna’s Annals is a browser-based book catalog that uses a Google Sheet
         you select or create to store your library.
@@ -29,9 +29,10 @@
           that spreadsheet and reads its title, column headers, and catalog rows
           from the Books tab, including any extra columns in the range the app
           reads. Catalog entries can contain titles, authors, ISBNs, shelf
-          locations, notes, and record IDs and timestamps. The app does not
-          request your Google account email or profile or ask for access to all
-          of Drive.
+          locations, notes, and record IDs and timestamps. If you turn on
+          <strong>Remember my Google account</strong>, the app uses its existing
+          Drive permission to request your Google email address. Access remains
+          limited to the app’s <code>drive.file</code> scope.
         </p>
       </section>
 
@@ -45,6 +46,11 @@
           generate CSV exports you request. When you create a library or add,
           edit, import, or delete entries, the app sends those changes to Google
           Sheets.
+        </p>
+        <p>
+          With <strong>Remember my Google account</strong> enabled, the app
+          passes your saved email back to Google during reconnect so Google can
+          select the account that last opened your spreadsheet.
         </p>
         <p>
           Anna’s Annals uses Google user data to provide the library features
@@ -97,12 +103,14 @@
         </p>
         <p>
           Your browser’s local storage keeps your selected spreadsheet ID and
-          display preferences so they are available when you return. It also
-          stores the access token with its expiration time. The app discards an
-          expired token when it checks the saved session. The browser’s session
-          storage caches a catalog snapshot for the current tab. If you enable
-          covers, your browser can cache cover images until they are evicted,
-          you clear cached covers in the app, or you clear the site’s data.
+          display preferences so they are available when you return. If you
+          enable account remembering, it keeps your Google email alongside the
+          remembered spreadsheet ID. It also stores the access token with its
+          expiration time. The app discards an expired token when it checks the
+          saved session. The browser’s session storage caches a catalog snapshot
+          for the current tab. If you enable covers, your browser can cache
+          cover images until they are evicted, you clear cached covers in the
+          app, or you clear the site’s data.
         </p>
       </section>
 
@@ -110,9 +118,11 @@
         <h2>Disconnecting and deleting data</h2>
         <p>
           In the app, open <strong>Settings → Disconnect</strong> to clear the
-          saved token, remembered spreadsheet, and catalog cache for the current
-          tab. You can also remove cached covers in Settings or clear the site’s
-          data using your browser. To revoke Google authorization, remove Anna’s
+          saved token, remembered spreadsheet, saved Google email, and catalog
+          cache for the current tab. Turning off
+          <strong>Remember my Google account</strong> clears the saved email.
+          You can also remove cached covers in Settings or clear the site’s data
+          using your browser. To revoke Google authorization, remove Anna’s
           Annals from your
           <a href="https://myaccount.google.com/connections"
             >Google Account connections</a
