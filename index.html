@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=shared-components-2" />
+    <link rel="stylesheet" href="assets/css/style.css?v=shared-components-4" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script
@@ -51,7 +51,7 @@
         <td data-book="publisher"></td>
         <td data-book="category"></td>
         <td data-book="shelf_location"></td>
-        <td class="list-actions">
+        <td class="single-line list-actions">
           <button
             class="secondary icon-button"
             type="button"
@@ -65,10 +65,10 @@
       </tr>
     </template>
     <template id="book-card-template">
-      <article class="stack book">
-        <div class="book-content">
+      <article class="mobile-anchor shrinkable stack book">
+        <div class="shrinkable book-content">
           <div class="book-cover card-cover" aria-hidden="true"></div>
-          <div class="wrap-text book-details">
+          <div class="shrinkable wrap-text book-details">
             <h3>
               <button class="plain-button book-title-button" type="button">
                 Book title
@@ -85,7 +85,7 @@
         </p>
         <div class="button-row book-actions">
           <button
-            class="icon-control secondary book-edit"
+            class="mobile-anchor icon-control secondary book-edit"
             type="button"
             data-edit-book
             title="Edit details"
@@ -99,7 +99,7 @@
     <template id="owned-edition-template">
       <div class="owned-edition">
         <button
-          class="wrap-text plain-button control-row owned-book quiet-button"
+          class="body-text wrap-text plain-button control-row owned-book"
           type="button"
         >
           <span class="book-cover" aria-hidden="true"> </span>
@@ -109,11 +109,11 @@
             <small class="small-text muted" data-book="edition"></small>
           </span>
         </button>
-        <p class="wrap-text owned-shelf"></p>
+        <p class="semibold medium-text wrap-text owned-shelf"></p>
       </div>
     </template>
     <template id="lookup-suggestion-template">
-      <div class="wrap-text lookup-suggestion">
+      <div class="section-divider wrap-text lookup-suggestion">
         <p></p>
         <p class="muted lookup-source"></p>
         <button class="secondary" type="button">Use suggestion</button>
@@ -123,7 +123,12 @@
       <li></li>
     </template>
     <main id="app-page">
-      <div id="pull-refresh" aria-hidden="true" hidden>
+      <div
+        class="click-through grid-layout"
+        id="pull-refresh"
+        aria-hidden="true"
+        hidden
+      >
         <svg
           width="32"
           height="32"
@@ -173,13 +178,21 @@
           </g>
         </svg>
       </div>
-      <header class="control-row site-header">
-        <div class="control-row brand">
+      <header class="bottom-divider control-row site-header">
+        <div class="shrinkable control-row brand">
           <span class="material-symbol" aria-hidden="true">book_2</span>
-          <h1><a id="library-link" href="#connect">No Connected Library</a></h1>
+          <h1 class="medium-text semibold shrinkable">
+            <a class="block single-line" id="library-link" href="#connect"
+              >No Connected Library</a
+            >
+          </h1>
         </div>
         <p id="header-meta" class="muted wrap-text header-meta" hidden>
-          <span id="library-count" hidden></span>
+          <span
+            class="block single-line ink medium-text"
+            id="library-count"
+            hidden
+          ></span>
           <span id="app-update-feedback" role="status"></span>
           <span id="status" role="status" aria-live="polite"></span>
         </p>
@@ -189,7 +202,7 @@
           aria-label="Main view"
         >
           <button
-            class="muted plain-button control-row"
+            class="mobile-anchor shrinkable muted plain-button control-row"
             id="mode-scan"
             type="button"
           >
@@ -198,7 +211,7 @@
             >Check
           </button>
           <button
-            class="muted plain-button control-row"
+            class="mobile-anchor shrinkable muted plain-button control-row"
             id="mode-library"
             type="button"
           >
@@ -206,7 +219,7 @@
             >Library
           </button>
           <button
-            class="muted plain-button control-row"
+            class="mobile-anchor shrinkable muted plain-button control-row"
             id="settings-open"
             type="button"
           >
@@ -217,9 +230,12 @@
       </header>
       <section class="stack" id="scan-view" aria-label="Check a book" hidden>
         <div id="check-home">
-          <h2 class="wrap-text page-title">Do I own This?</h2>
+          <h2 class="semibold wrap-text page-title">Do I own This?</h2>
           <div id="check-stage" class="check-preview-frame">
-            <div class="scanner-mark" aria-hidden="true">
+            <div
+              class="preview-layer overlay grid-layout scanner-mark"
+              aria-hidden="true"
+            >
               <!-- EAN-13 modules for Fahrenheit 451, ISBN 9780743247221. -->
               <svg
                 width="117"
@@ -232,16 +248,22 @@
                   d="M11 15h1v39h-1z M13 15h1v39h-1z M15 15h3v34h-3z M19 15h2v34h-2z M24 15h1v34h-1z M27 15h1v34h-1z M29 15h1v34h-1z M32 15h3v34h-3z M36 15h3v34h-3z M40 15h2v34h-2z M44 15h3v34h-3z M48 15h1v34h-1z M50 15h4v34h-4z M55 15h1v34h-1z M57 15h1v39h-1z M59 15h1v39h-1z M61 15h2v34h-2z M64 15h2v34h-2z M68 15h1v34h-1z M70 15h3v34h-3z M75 15h1v34h-1z M79 15h1v34h-1z M82 15h2v34h-2z M85 15h2v34h-2z M89 15h2v34h-2z M92 15h2v34h-2z M96 15h2v34h-2z M100 15h2v34h-2z M103 15h1v39h-1z M105 15h1v39h-1z"
                 />
               </svg>
-              <span class="scanner-guide" aria-hidden="true"></span>
+              <span
+                class="click-through overlay scanner-guide"
+                aria-hidden="true"
+              ></span>
             </div>
-            <div id="check-camera" hidden>
+            <div class="preview-layer overlay" id="check-camera" hidden>
               <div id="check-preview" class="scanner-preview">
                 <div id="check-qr-reader"></div>
-                <span class="scanner-guide" aria-hidden="true"></span>
+                <span
+                  class="click-through overlay scanner-guide"
+                  aria-hidden="true"
+                ></span>
               </div>
             </div>
             <button
-              class="plain-button"
+              class="semibold overlay plain-button"
               id="check-preview-isbn"
               type="button"
               title="Copy ISBN"
@@ -249,7 +271,7 @@
             ></button>
             <div
               id="camera-permission-panel"
-              class="stack camera-permission-panel"
+              class="semibold overlay stack camera-permission-panel"
               hidden
             >
               <h3 id="camera-permission-title">Repeated camera prompts</h3>
@@ -281,7 +303,7 @@
             </div>
             <button
               id="camera-permission-close"
-              class="round-button icon-control plain-button camera-permission-close"
+              class="overlay round-button icon-control plain-button camera-permission-close"
               type="button"
               aria-label="Close camera alert"
               hidden
@@ -292,7 +314,7 @@
         <div id="scan-controls">
           <button
             id="scan-start"
-            class="control-row check-primary connect-button"
+            class="body-text control-row check-primary connect-button"
             type="button"
             aria-controls="check-camera"
             aria-expanded="false"
@@ -315,8 +337,12 @@
               class="small-text muted check-title-status"
               hidden
             ></p>
-            <div id="owned-editions" class="owned-editions" hidden>
-              <h3 class="small-text muted" id="owned-editions-title">
+            <div
+              id="owned-editions"
+              class="section-divider owned-editions"
+              hidden
+            >
+              <h3 class="semibold small-text muted" id="owned-editions-title">
                 Editions you own
               </h3>
               <div id="owned-edition-list"></div>
@@ -324,7 +350,7 @@
             <div id="check-result-actions" class="check-result-actions" hidden>
               <button
                 id="check-add-edition"
-                class="control-row check-primary"
+                class="body-text control-row check-primary"
                 data-add-edition
                 type="button"
                 hidden
@@ -359,9 +385,10 @@
             </button>
             <input id="check-photo" type="file" accept="image/*" hidden />
           </div>
-          <form id="check-isbn-form" hidden>
+          <form class="grid-layout" id="check-isbn-form" hidden>
             <label class="wide-field" for="check-isbn">ISBN</label>
             <input
+              class="body-text"
               id="check-isbn"
               name="isbn"
               type="text"
@@ -389,7 +416,7 @@
           </p>
           <button
             id="camera-permission-toggle"
-            class="plain-button quiet-button camera-permission-toggle"
+            class="block small-text plain-button quiet-button camera-permission-toggle"
             type="button"
             aria-controls="camera-permission-panel"
             aria-expanded="false"
@@ -406,15 +433,21 @@
         </div>
       </section>
       <section id="library" aria-labelledby="library-title" hidden>
-        <h2 id="library-title" class="wrap-text page-title">Library</h2>
+        <h2 id="library-title" class="semibold wrap-text page-title">
+          Library
+        </h2>
         <div class="stack toolbar">
           <div class="control-row library-tools">
-            <div id="library-search" class="control-row catalog-search">
-              <search class="search-wrap">
+            <div
+              id="library-search"
+              class="shrinkable control-row catalog-search"
+            >
+              <search class="shrinkable search-wrap">
                 <span class="material-symbol muted" aria-hidden="true"
                   >search</span
                 >
                 <input
+                  class="block body-text"
                   id="search"
                   type="search"
                   placeholder="Search your Library"
@@ -424,7 +457,7 @@
                 />
                 <button
                   id="library-search-clear"
-                  class="muted icon-control plain-button search-clear"
+                  class="overlay muted icon-control plain-button search-clear"
                   type="button"
                   aria-label="Clear search"
                   hidden
@@ -482,7 +515,7 @@
           <button
             type="button"
             id="signin"
-            class="control-row check-primary connect-button"
+            class="body-text control-row check-primary connect-button"
           >
             <span id="signin-title">Connect Google Sheet</span>
             <span id="signin-subtitle" class="small-text connect-subtitle"
@@ -490,7 +523,10 @@
             >
           </button>
           <p id="connect-status" class="hint" role="status" hidden></p>
-          <section class="app-intro" aria-labelledby="app-intro-title">
+          <section
+            class="medium-text app-intro"
+            aria-labelledby="app-intro-title"
+          >
             <h2 id="app-intro-title">About Anna’s Annals</h2>
             <p>
               Catalog your books in a Google Sheet you control. Scan ISBN
@@ -501,7 +537,7 @@
           </section>
           <section
             id="home-screen-install"
-            class="app-intro"
+            class="medium-text app-intro"
             aria-labelledby="home-screen-title"
           >
             <h2 id="home-screen-title">Add to Home Screen</h2>
@@ -527,7 +563,7 @@
                   <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Title</span>
                     <span
-                      class="muted material-symbol sort-indicator"
+                      class="body-text muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -537,7 +573,7 @@
                   <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Author</span>
                     <span
-                      class="muted material-symbol sort-indicator"
+                      class="body-text muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -547,7 +583,7 @@
                   <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Publisher</span>
                     <span
-                      class="muted material-symbol sort-indicator"
+                      class="body-text muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -557,7 +593,7 @@
                   <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Category</span>
                     <span
-                      class="muted material-symbol sort-indicator"
+                      class="body-text muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -567,7 +603,7 @@
                   <button class="plain-button sort-button" type="button">
                     <span data-sort-label>Location</span>
                     <span
-                      class="muted material-symbol sort-indicator"
+                      class="body-text muted material-symbol sort-indicator"
                       aria-hidden="true"
                       >unfold_more</span
                     >
@@ -581,8 +617,13 @@
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
-        <h2 id="settings-title" class="wrap-text page-title">Settings</h2>
-        <section class="settings-group" aria-labelledby="app-title">
+        <h2 id="settings-title" class="semibold wrap-text page-title">
+          Settings
+        </h2>
+        <section
+          class="section-divider settings-group"
+          aria-labelledby="app-title"
+        >
           <h3 id="app-title">App</h3>
           <p class="hint">Check for updates and reload the app.</p>
           <button id="update-app" class="secondary" type="button">
@@ -591,7 +632,7 @@
         </section>
         <section
           id="settings-library-connection"
-          class="settings-group"
+          class="section-divider settings-group"
           aria-labelledby="connection-title"
         >
           <h3 id="connection-title">Library Connection</h3>
@@ -616,7 +657,7 @@
               Expire Session
             </button>
           </div>
-          <label class="control-row settings-switch">
+          <label class="small-text control-row settings-switch">
             <strong>Remember my Google account</strong>
             <input
               id="remember-google-account"
@@ -631,16 +672,19 @@
           </p>
           <p id="settings-connect-status" class="hint" role="status" hidden></p>
         </section>
-        <section class="settings-group" aria-labelledby="covers-title">
+        <section
+          class="section-divider settings-group"
+          aria-labelledby="covers-title"
+        >
           <h3 id="covers-title">Book covers</h3>
-          <label class="control-row settings-switch">
+          <label class="small-text control-row settings-switch">
             <strong>Show blue book thumbnails</strong>
             <input id="show-fallback-covers" type="checkbox" role="switch" />
           </label>
         </section>
         <section
           id="settings-library-tools"
-          class="settings-group"
+          class="section-divider settings-group"
           aria-labelledby="tools-title"
         >
           <h3 id="tools-title">Library tools</h3>
@@ -717,7 +761,7 @@
         <p class="muted" id="upgrade-description">
           The update will make these changes to your Sheet:
         </p>
-        <ul id="upgrade-columns"></ul>
+        <ul class="ink" id="upgrade-columns"></ul>
         <p class="hint">
           Columns will be moved as whole columns, with custom columns following
           the library columns. The app checks for conflicts first. Back up your
@@ -731,7 +775,7 @@
       </dialog>
       <dialog id="editor" aria-labelledby="editor-title">
         <form class="stack" id="book-form">
-          <div class="control-row dialog-header">
+          <div class="bottom-divider grid-layout control-row dialog-header">
             <button type="button" id="close-editor" class="secondary" hidden>
               ‹ Library
             </button>
@@ -767,7 +811,7 @@
             aria-live="polite"
           ></p>
           <div class="editor-body" id="editor-body">
-            <div id="book-intro" class="book-intro">
+            <div id="book-intro" class="grid-layout book-intro">
               <div
                 id="book-cover-panel"
                 class="book-cover details-cover"
@@ -777,10 +821,13 @@
                 <h3 class="wrap-text" id="book-details-title" tabindex="-1">
                   Book title
                 </h3>
-                <p class="wrap-text" id="book-details-author"></p>
+                <p
+                  class="semibold body-text wrap-text"
+                  id="book-details-author"
+                ></p>
                 <p class="muted wrap-text" id="book-details-summary"></p>
               </div>
-              <div id="book-primary-fields" class="book-fields">
+              <div id="book-primary-fields" class="grid-layout book-fields">
                 <label class="wide-field"
                   >Title <input type="text" name="title" required
                 /></label>
@@ -801,20 +848,24 @@
             <div id="book-details-content" hidden>
               <section
                 id="book-copy-section"
-                class="book-detail-section"
+                class="section-divider book-detail-section"
                 hidden
               >
                 <h3>Your copy</h3>
                 <dl id="book-details-copy">
                   <div
-                    class="book-detail-row"
+                    class="grid-layout book-detail-row"
                     data-detail="shelf_location"
                     hidden
                   >
                     <dt>Shelf location</dt>
                     <dd></dd>
                   </div>
-                  <div class="book-detail-row" data-detail="notes" hidden>
+                  <div
+                    class="grid-layout book-detail-row"
+                    data-detail="notes"
+                    hidden
+                  >
                     <dt>Notes</dt>
                     <dd></dd>
                   </div>
@@ -822,7 +873,7 @@
               </section>
               <section
                 id="book-description-section"
-                class="book-detail-section"
+                class="section-divider book-detail-section"
                 hidden
               >
                 <h3>Description</h3>
@@ -830,32 +881,48 @@
               </section>
               <section
                 id="book-edition-section"
-                class="book-detail-section"
+                class="section-divider book-detail-section"
                 hidden
               >
                 <h3>Edition details</h3>
                 <dl id="book-details-edition">
-                  <div class="book-detail-row" data-detail="publisher" hidden>
+                  <div
+                    class="grid-layout book-detail-row"
+                    data-detail="publisher"
+                    hidden
+                  >
                     <dt>Publisher</dt>
                     <dd></dd>
                   </div>
-                  <div class="book-detail-row" data-detail="language" hidden>
+                  <div
+                    class="grid-layout book-detail-row"
+                    data-detail="language"
+                    hidden
+                  >
                     <dt>Language</dt>
                     <dd></dd>
                   </div>
-                  <div class="book-detail-row" data-detail="series_name" hidden>
+                  <div
+                    class="grid-layout book-detail-row"
+                    data-detail="series_name"
+                    hidden
+                  >
                     <dt>Series</dt>
                     <dd></dd>
                   </div>
                   <div
-                    class="book-detail-row"
+                    class="grid-layout book-detail-row"
                     data-detail="volume_number"
                     hidden
                   >
                     <dt>Volume</dt>
                     <dd></dd>
                   </div>
-                  <div class="book-detail-row" data-detail="isbn" hidden>
+                  <div
+                    class="grid-layout book-detail-row"
+                    data-detail="isbn"
+                    hidden
+                  >
                     <dt>ISBN</dt>
                     <dd></dd>
                   </div>
@@ -863,9 +930,12 @@
               </section>
             </div>
             <div id="book-editor-fields">
-              <details id="book-edition-fields" class="book-detail-section">
+              <details
+                id="book-edition-fields"
+                class="section-divider book-detail-section"
+              >
                 <summary>Edition details</summary>
-                <div class="book-fields">
+                <div class="grid-layout book-fields">
                   <label
                     >Publisher <input type="text" name="publisher"
                   /></label>
@@ -914,7 +984,10 @@
                   <div id="scan-area" class="wide-field" hidden>
                     <div id="editor-preview" class="scanner-preview">
                       <div id="universal-qr-reader"></div>
-                      <span class="scanner-guide" aria-hidden="true"></span>
+                      <span
+                        class="click-through overlay scanner-guide"
+                        aria-hidden="true"
+                      ></span>
                     </div>
                     <p id="scan-status" class="hint"></p>
                     <label
@@ -928,9 +1001,12 @@
                   </div>
                 </div>
               </details>
-              <details id="book-notes-fields" class="book-detail-section">
+              <details
+                id="book-notes-fields"
+                class="section-divider book-detail-section"
+              >
                 <summary>Description and notes</summary>
-                <div class="book-fields">
+                <div class="grid-layout book-fields">
                   <label class="wide-field">
                     Description
                     <textarea name="description" rows="3"></textarea>
@@ -940,7 +1016,11 @@
                   </label>
                 </div>
               </details>
-              <details id="book-options" class="book-detail-section" hidden>
+              <details
+                id="book-options"
+                class="section-divider book-detail-section"
+                hidden
+              >
                 <summary>Book options</summary>
                 <button id="delete" class="secondary" type="button">
                   Delete book
@@ -950,7 +1030,7 @@
           </div>
         </form>
       </dialog>
-      <footer class="muted app-footer">
+      <footer class="section-divider muted app-footer">
         <nav class="button-row policy-links" aria-label="App policies">
           <a href="privacy.html">Privacy Policy</a>
           <a href="terms.html">Terms of Service</a>

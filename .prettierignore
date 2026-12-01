@@ -1,0 +1,2 @@
+# The stylesheet keeps short component rules on one line. Stylelint still checks it.
+/assets/css/style.css
