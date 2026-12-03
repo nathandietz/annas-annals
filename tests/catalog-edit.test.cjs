@@ -19,6 +19,11 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const addedRows = [];
   let row = initialRow || ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', ...(extraData ? ['occupied'] : [])];
   if (reordered) { [headers[0], headers[2]] = [headers[2], headers[0]]; [row[0], row[2]] = [row[2], row[0]]; }
+  function swapHeaders(left, right) {
+    [headers[left], headers[right]] = [headers[right], headers[left]];
+    [row[left], row[right]] = [row[right], row[left]];
+    for (const added of addedRows) [added[left], added[right]] = [added[right], added[left]];
+  }
   function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {} }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, attributes: {}, setAttribute() {}, toggleAttribute(name, enabled) { if (enabled) this.attributes[name] = ''; else this.removeAttribute(name); }, removeAttribute(name) { delete this.attributes[name]; }, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
   const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
   element('editor').style = {};
@@ -27,7 +32,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers, row, ...addedRows] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -36,7 +41,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const edit = card.children.find(child => child.classList.contains('book-actions')).children.find(child => child.className.includes('book-edit'));
   assert.ok(edit);
   edit.onclick({ stopPropagation() {} });
-  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; } };
+  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; }, swapHeaders };
 }
 
 test('editing checks the fresh row before writing', async () => {
@@ -427,13 +432,14 @@ test('saving book details assigns an updated timestamp', async () => {
 });
 
 
-test('editing locates book and writes values using reordered headers', async () => {
+test('editing locates book and writes changed values using reordered headers', async () => {
   const f = await fixture({ reordered: true }); f.form.elements.title.value = 'Reordered title';
   await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
   const write = f.requests.find(r => r.url.includes('values:batchUpdate'));
   const cells = JSON.parse(write.options.body).data;
   assert.equal(cells.find(item => item.range.endsWith('A2')).values[0][0], 'Reordered title');
-  assert.equal(cells.find(item => item.range.endsWith('C2')).values[0][0], 'id-1');
+  assert.equal(cells.some(item => item.range.endsWith('C2')), false);
+  assert.ok(cells.some(item => item.range.endsWith('P2')));
 });
 
 
@@ -749,4 +755,81 @@ test('manual lookup shows Google results before a slow Open Library response and
   await pending;
   assert.equal(f.form.elements.title.value, 'My corrected title');
   assert.equal(f.form.elements.publisher.value, 'Puffin');
+});
+
+test('editing only Notes writes Notes and updated_at, not the rest of the row', async () => {
+  const f = await fixture();
+  f.form.elements.notes.value = 'A new note';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const data = JSON.parse(f.requests.find(request => request.url.includes('values:batchUpdate')).options.body).data;
+  assert.deepEqual(data.map(item => item.range), ["'Books'!F2", "'Books'!P2"]);
+  assert.equal(data[0].values[0][0], 'A new note');
+  assert.ok(!Number.isNaN(Date.parse(data[1].values[0][0])));
+});
+
+test('editing Notes leaves numeric and formula Pages cells untouched', async () => {
+  const f = await fixture({
+    initialRow: ['id-1', '9780306406157', 'Original', 'Author', '', 'A note', '2026-01-01', '', '', '', '', '', '', '', '123']
+  });
+  f.form.elements.notes.value = 'Changed note';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const data = JSON.parse(f.requests.find(request => request.url.includes('values:batchUpdate')).options.body).data;
+  assert.equal(data.some(item => item.range.endsWith('O2')), false, 'Pages is not rewritten');
+  assert.equal(data.some(item => item.range.endsWith('A2') || item.range.endsWith('C2')), false, 'title and id are not rewritten');
+});
+
+test('clearing a field writes the empty value instead of skipping it', async () => {
+  const f = await fixture({
+    initialRow: ['id-1', '9780306406157', 'Original', 'Author', '', 'Present', '2026-01-01']
+  });
+  f.form.elements.notes.value = '';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const data = JSON.parse(f.requests.find(request => request.url.includes('values:batchUpdate')).options.body).data;
+  assert.deepEqual(data.map(item => item.range), ["'Books'!F2", "'Books'!P2"]);
+  assert.equal(data[0].values[0][0], '');
+});
+
+test('editing ISBN writes only the normalized ISBN and updated_at', async () => {
+  const f = await fixture();
+  f.form.elements.isbn.value = '978-0-14-032872-1';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const data = JSON.parse(f.requests.find(request => request.url.includes('values:batchUpdate')).options.body).data;
+  assert.deepEqual(data.map(item => item.range), ["'Books'!B2", "'Books'!P2"]);
+  assert.equal(data[0].values[0][0], '9780140328721');
+});
+
+test('adding a book refuses to append after headers change remotely', async () => {
+  const f = await fixture();
+  f.swapHeaders(1, 2);
+  f.handlers['add:click']();
+  f.form.elements.title.value = 'New arrival';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  assert.match(f.element('form-status').textContent, /headers changed/);
+  assert.equal(f.requests.filter(request => request.url.includes(':append')).length, 0);
+});
+
+test('adding a book rejects an ISBN that appears remotely after the catalog loaded', async () => {
+  const f = await fixture();
+  f.changeRow(['id-2', '9780140328721', 'Remote addition', 'Author', '', '', '2026-01-02']);
+  f.handlers['add:click']();
+  f.form.elements.title.value = 'New arrival';
+  f.form.elements.isbn.value = '9780140328721';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  assert.match(f.element('form-status').textContent, /already in the catalog/);
+  assert.equal(f.requests.filter(request => request.url.includes(':append')).length, 0);
+});
+
+test('adding a book appends using the Sheet header order', async () => {
+  const f = await fixture({ reordered: true });
+  f.handlers['add:click']();
+  f.form.elements.title.value = 'Reordered arrival';
+  f.form.elements.isbn.value = '9780140328721';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const row = appendedBook(f);
+  assert.equal(row[0], 'Reordered arrival');
+  assert.equal(row[1], '9780140328721');
+  assert.equal(row[2], 'new-id');
+  assert.ok(!Number.isNaN(Date.parse(row[6])), 'created_at');
+  assert.ok(!Number.isNaN(Date.parse(row[15])), 'updated_at');
+  assert.deepEqual(row.filter((_, index) => ![0, 1, 2, 6, 15].includes(index)), Array(11).fill(''));
 });

@@ -1899,10 +1899,14 @@
   addBookButton.addEventListener('click', () => {
     if (canEdit && !writesBlocked()) openEditor();
   });
-  async function findUnchangedBook(original) {
+  async function readFreshRows() {
     const data = await api(bookValuesPath);
     const rows = data.values || [];
     if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('The Books headers changed. Refresh and check the Sheet before continuing.');
+    return rows;
+  }
+  async function findUnchangedBook(original) {
+    const rows = await readFreshRows();
     const matches = [];
     rows.slice(1).forEach((row, index) => { if (String(row[sheetHeaders.indexOf('id')] ?? '') === original.id) matches.push({ row, number: index + 2 }); });
     if (matches.length !== 1) throw new Error(matches.length ? 'This book ID appears more than once in the Sheet. Resolve the duplicates before editing.' : 'This book was removed or its ID changed. Close this window and refresh the catalog.');
@@ -2158,8 +2162,17 @@
       valuesByHeader.updated_at = timestamp;
       if (!valuesByHeader.title) throw new Error('Enter a title.');
       if (editingBook) {
+        const changed = editableFields.filter(field => {
+          const next = field === 'isbn' ? isbn : form.elements[field].value.trim();
+          return next !== (editingBook[field] || '');
+        });
         const rowNumber = await findUnchangedBook(editingBook);
-        await api('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: headers.map(key => ({ range: "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber, values: [[valuesByHeader[key]]] })) }) });
+        const data = changed.filter(key => sheetHeaders.includes(key)).map(key => ({
+          range: "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber,
+          values: [[valuesByHeader[key]]]
+        }));
+        data.push({ range: "'Books'!" + column(sheetHeaders.indexOf('updated_at')) + rowNumber, values: [[timestamp]] });
+        await api('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
         editingBook = valuesByHeader;
         for (const key of editableFields) form.elements[key].value = editingBook[key];
         setEditorMode(false);
@@ -2171,6 +2184,9 @@
         try { await refresh({ minimumIndicatorTime: 0 }); }
         catch (error) { status('Book saved. Catalog refresh failed: ' + message(error)); }
       } else {
+        const rows = await readFreshRows();
+        const isbnColumn = sheetHeaders.indexOf('isbn');
+        if (isbn && rows.slice(1).some(row => normalizeIsbn(row[isbnColumn]) === isbn)) throw new Error('This ISBN is already in the catalog.');
         await appendBook(valuesByHeader);
         returnToCheck();
         $('library-sort').value = ''; sortField = ''; duplicatesMode = false;
