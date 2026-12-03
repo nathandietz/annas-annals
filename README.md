@@ -154,3 +154,7 @@ npm run markup
 ```
 
 The command formats the root-level HTML files and CSS under `assets/css/` in place and then reports any lint errors.
+
+## License
+
+Anna’s Annals is released under the [MIT License](./LICENSE). The vendored `html5-qrcode` scanner is distributed under Apache-2.0; see [`assets/js/vendor/html5-qrcode.LICENSE`](./assets/js/vendor/html5-qrcode.LICENSE).
