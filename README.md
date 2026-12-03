@@ -92,7 +92,7 @@ While the OAuth app is in **Testing**, the test-user list controls who can conne
 
 ## 4. Setup Anna’s Annals and publish
 > [!Note]
-> Publishing the web app on GitHub does leaves your Google Sheet’s sharing settings in place.
+> Publishing the web app on GitHub does leave your Google Sheet’s sharing settings in place.
 
 1. Grab the `clientId`, `apiKey`, and `appId` values from the Google Links below
     | Field | Where to get the value |
@@ -142,7 +142,7 @@ The Google access token is kept in `localStorage` so a reload can reopen the lib
 - The root HTML pages and manifest are the GitHub Pages entry points.
 - [`assets/`](./assets/) contains browser scripts, styles, and icons.
 - [`tests/`](./tests/) contains Node tests and CSV fixtures. [`scripts/dev.sh`](./scripts/dev.sh) starts the local server with Tailscale.
-- [`docs/`](./docs/) contains the [backlog](./docs/TODO.md) and [exploration plan](./docs/EXPLORATION_PLAN.md).
+- [`docs/`](./docs/) contains the [backlog](./docs/TODO.md) and the [architecture and exploration notes](./docs/EXPLORATION_PLAN.md).
 
 ## Format and lint HTML and CSS
 

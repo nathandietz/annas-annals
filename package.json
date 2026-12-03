@@ -2,10 +2,12 @@
   "name": "annas-annals",
   "private": true,
   "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check": "html-validate \"*.html\" && stylelint \"assets/css/**/*.css\" && prettier --check \"*.html\" \"assets/css/**/*.css\"",
     "markup": "prettier --write \"*.html\" \"assets/css/**/*.css\" && html-validate \"*.html\" && stylelint \"assets/css/**/*.css\""
   },
   "devDependencies": {
-    "html-validate": "9.7.2",
+    "html-validate": "^11.25.0",
     "prettier": "3.5.3",
     "stylelint": "16.26.1",
     "stylelint-config-standard": "38.0.0"

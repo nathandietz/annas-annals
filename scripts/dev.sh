@@ -7,4 +7,10 @@ SERVER_PID=$!
 
 trap 'kill "$SERVER_PID" 2>/dev/null' EXIT
 
-TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve localhost:8000
+# Tailscale serve is optional and this app bundle path is macOS-specific.
+TAILSCALE='/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+if [ -x "$TAILSCALE" ]; then
+  TAILSCALE_BE_CLI=1 "$TAILSCALE" serve localhost:8000
+else
+  echo "Tailscale.app not found; the app is available only at http://localhost:8000."
+fi
