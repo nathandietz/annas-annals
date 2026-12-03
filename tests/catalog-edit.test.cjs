@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -33,7 +33,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0, gridProperties: { columnCount } } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -585,8 +585,10 @@ test('slow results show the ISBN-only match and spinner after 250 ms', async () 
   assert.equal(result.children[1].textContent, 'No match by ISBN or by title and author');
   assert.equal(result.children[2].textContent, 'Matilda · Roald Dahl');
   assert.equal(result.children[2].classList.contains('is-checking'), false);
-  assert.equal(resultAddButton(result).hidden, false);
+  assert.equal(resultAddButton(result).hidden, true, 'Add waits for Open Library details');
   f.resolveLookup(dataResponse({}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(resultAddButton(result).hidden, false);
 });
 
 test('a lookup with no title shows the manual hint and plus opens the normal sheet', async () => {
@@ -899,4 +901,57 @@ test('deleting reports a conflict when another row occupies the cleared row', as
   await f.handlers['delete:click']();
   assert.match(f.element('form-status').textContent, /moved in the Sheet while deleting/);
   assert.equal(f.element('editor').open, true, 'the editor stays open after a conflict');
+});
+
+test('manual lookup reports unavailable when both providers fail to return data', async () => {
+  const f = await fixture({ googleFails: true, bookData: null });
+  f.handlers['add:click']();
+  f.form.elements.isbn.value = '9780140328721';
+  await f.handlers['lookup:click']();
+  assert.equal(f.element('lookup-status').textContent, 'Book lookup unavailable. Enter details manually.');
+});
+
+test('manual lookup reports no match when both providers succeed without data', async () => {
+  const f = await fixture({ googleData: null, bookData: null });
+  f.handlers['add:click']();
+  f.form.elements.isbn.value = '9780140328721';
+  await f.handlers['lookup:click']();
+  assert.equal(f.element('lookup-status').textContent, 'No match found. You can enter the details manually.');
+});
+
+test('manual lookup fills Open Library description and series details', async () => {
+  const f = await fixture({
+    bookData: { title: 'Matilda', authors: [{ name: 'Roald Dahl' }], url: 'https://openlibrary.org/books/OL123M/Matilda' },
+    editionData: { series: ['Children’s books'], works: [{ key: '/works/OL12W' }] },
+    workData: { description: 'A young reader discovers her powers.' }
+  });
+  f.handlers['add:click']();
+  f.form.elements.isbn.value = '9780140328721';
+  await f.handlers['lookup:click']();
+  assert.equal(f.form.elements.series_name.value, 'Children’s books');
+  assert.equal(f.form.elements.description.value, 'A young reader discovers her powers.');
+});
+
+test('library update expands a full sheet before adding header cells', async () => {
+  const customHeaders = Array.from({ length: 20 }, (_, index) => 'custom_' + (index + 1));
+  const f = await fixture({ legacy: true, customHeaders, columnCount: 26 });
+  f.handlers['upgrade-library:click']();
+  await f.handlers['confirm-upgrade:click']();
+  const write = f.requests.find(request => request.url.endsWith(':batchUpdate'));
+  const requests = JSON.parse(write.options.body).requests;
+  const expansion = requests.findIndex(request => request.appendDimension);
+  const cells = requests.findIndex(request => request.updateCells);
+  assert.equal(requests[expansion].appendDimension.dimension, 'COLUMNS');
+  assert.equal(requests[expansion].appendDimension.length, 10);
+  assert.ok(expansion >= 0 && expansion < cells, 'dimension expansion comes before header cells');
+});
+
+test('library update does not expand a sheet with enough columns', async () => {
+  const f = await fixture({ columnCount: 16 });
+  f.handlers['upgrade-library:click']();
+  await f.handlers['confirm-upgrade:click']();
+  const write = f.requests.find(request => request.url.endsWith(':batchUpdate'));
+  const requests = JSON.parse(write.options.body).requests;
+  assert.equal(requests.some(request => request.appendDimension), false);
+  assert.ok(requests.some(request => request.updateSheetProperties));
 });

@@ -1059,7 +1059,7 @@
       showCheckResult([checkResultDetail.textContent, checkTitleStatus.textContent].join('. '));
     }, 250);
 
-    function publish(values) {
+    function publish(values, { allowSave = true } = {}) {
       if (!isCurrent() || finished) return;
       clearTimeout(graceTimer);
       metadata = values;
@@ -1093,7 +1093,7 @@
         showOwnedEditions(match.books);
         shownKind = match.kind;
       }
-      saveCheckedEdition = hasTitle ? saveEdition : undefined;
+      saveCheckedEdition = hasTitle && allowSave ? saveEdition : undefined;
       if (!saving) addEditionButton.textContent = match.kind === 'possible' ? 'Add this edition' : 'Add book';
       updateCheckActions();
       showCheckResult([checkResultDetail.textContent, checkTitleStatus.textContent].filter(Boolean).join('. '));
@@ -1156,16 +1156,9 @@
 
     try {
       const lookup = await bookLookup.lookupBookMetadata(isbn, ({ metadata: google }) => {
-        if (google.title?.trim() && google.author?.trim()) publish(google);
+        if (google.title?.trim() && google.author?.trim()) publish(google, { allowSave: false });
       });
       publish(lookup.metadata);
-      if (isCurrent() && !finished && lookup.bookData && metadata?.title?.trim()) {
-        bookLookup.lookupOpenLibraryDetails(lookup.bookData, values => {
-          for (const [key, value] of Object.entries(values)) {
-            if (value && !metadata[key]) metadata[key] = value;
-          }
-        });
-      }
     } catch {
       publish(metadata);
     }
@@ -1687,7 +1680,7 @@
       status('Checking library columns…');
       const [data, metadata] = await Promise.all([
         api(bookValuesPath + '?valueRenderOption=FORMULA'),
-        api('?fields=sheets(properties(sheetId,title,gridProperties(frozenRowCount)))')
+        api('?fields=sheets(properties(sheetId,title,gridProperties(frozenRowCount,columnCount)))')
       ]);
       const rows = data.values || [], names = readHeaders(rows[0] || []);
       if (JSON.stringify(names) !== JSON.stringify(sheetHeaders)) throw new Error('The headers changed. Refresh before updating.');
@@ -1696,7 +1689,12 @@
       const sheet = metadata.sheets?.find(item => item.properties?.title === 'Books');
       if (!sheet) throw new Error('Books tab not found.');
       const id = sheet.properties.sheetId, missing = missingHeaders(), current = [...names, ...missing], requests = [];
-      if (missing.length) requests.push({ updateCells: { start: { sheetId: id, rowIndex: 0, columnIndex: names.length }, rows: [{ values: missing.map(value => ({ userEnteredValue: { stringValue: value } })) }], fields: 'userEnteredValue' } });
+      const columnCount = sheet.properties.gridProperties?.columnCount || 0;
+      if (missing.length) {
+        const deficit = names.length + missing.length - columnCount;
+        if (deficit > 0) requests.push({ appendDimension: { sheetId: id, dimension: 'COLUMNS', length: deficit } });
+        requests.push({ updateCells: { start: { sheetId: id, rowIndex: 0, columnIndex: names.length }, rows: [{ values: missing.map(value => ({ userEnteredValue: { stringValue: value } })) }], fields: 'userEnteredValue' } });
+      }
       desiredOrder(current).forEach((key, target) => {
         const source = current.indexOf(key);
         if (source === target) return;
@@ -2134,7 +2132,8 @@
       const values = [
         ['title', 'Title', metadata.title], ['author', 'Author', metadata.author],
         ['publisher', 'Publisher', metadata.publisher], ['publication_year', 'Publication year', metadata.publication_year],
-        ['language', 'Language', metadata.language], ['pages', 'Pages', metadata.pages], ['category', 'Category', metadata.category]
+        ['language', 'Language', metadata.language], ['pages', 'Pages', metadata.pages], ['category', 'Category', metadata.category],
+        ['series_name', 'Series name', metadata.series_name], ['description', 'Description', metadata.description]
       ];
       let filled = 0, alternatives = 0;
       for (const [key, label, value] of values) {
