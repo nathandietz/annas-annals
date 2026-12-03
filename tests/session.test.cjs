@@ -1373,3 +1373,13 @@ test('CSV import preserves custom Sheet columns', async () => {
   assert.equal(values[0][2], 'New arrival');
   assert.equal(values[0].at(-1), 'MARK-2');
 });
+
+test('the page ships a CSP and loads the scanner from the same origin', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const csp = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
+  assert.ok(csp, 'a Content-Security-Policy meta tag exists');
+  assert.match(csp[1], /default-src 'self'/);
+  assert.match(csp[1], /object-src 'none'/);
+  assert.equal(html.includes('cdn.jsdelivr.net'), false);
+  assert.match(html, /src="assets\/js\/vendor\/html5-qrcode\.min\.js/);
+});

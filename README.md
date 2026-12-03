@@ -133,6 +133,10 @@ Several people can edit the same Sheet at once. Anna’s Annals re-checks a book
 
 Make sure to use the exact hostname and port above. `127.0.0.1` is a different OAuth origin.
 
+## Security notes
+
+The Google access token is kept in `localStorage` so a reload can reopen the library. On a shared `github.io` origin, other GitHub Pages sites under the same account can read the same `localStorage`. The token is short-lived and limited to `drive.file`, and the app has no HTML-injection sinks, but this is still a known limitation. A custom domain isolates the origin; a server-side token exchange removes browser token storage entirely. See the [backlog](./docs/TODO.md) for the long-term plan.
+
 ## Repository layout
 
 - The root HTML pages and manifest are the GitHub Pages entry points.
