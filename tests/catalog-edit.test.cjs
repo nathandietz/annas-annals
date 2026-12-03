@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -16,6 +16,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at'];
   if (legacy) headers.splice(7);
   if (nine) headers.splice(9);
+  if (customHeaders.length) headers.push(...customHeaders);
   const addedRows = [];
   let row = initialRow || ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', ...(extraData ? ['occupied'] : [])];
   if (reordered) { [headers[0], headers[2]] = [headers[2], headers[0]]; [row[0], row[2]] = [row[2], row[0]]; }
@@ -32,7 +33,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0 } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -832,4 +833,70 @@ test('adding a book appends using the Sheet header order', async () => {
   assert.ok(!Number.isNaN(Date.parse(row[6])), 'created_at');
   assert.ok(!Number.isNaN(Date.parse(row[15])), 'updated_at');
   assert.deepEqual(row.filter((_, index) => ![0, 1, 2, 6, 15].includes(index)), Array(11).fill(''));
+});
+
+test('a pending delete locks the editor and reports success only after verifying the row', async () => {
+  let releaseDelete;
+  const deleteGate = new Promise(resolve => { releaseDelete = resolve; });
+  const f = await fixture({ deleteGate });
+  await f.handlers['delete:click']();
+  const deleting = f.handlers['delete:click']();
+  assert.equal(f.element('delete').disabled, true);
+  assert.equal(f.element('delete').textContent, 'Deleting…');
+  assert.equal(f.element('save').disabled, true);
+  assert.equal(f.element('cancel-edit').disabled, true);
+  assert.equal(f.element('close-editor').disabled, true);
+  assert.equal(f.element('edit-from-details').disabled, true);
+  assert.equal(f.element('editor-body').inert, true);
+
+  releaseDelete();
+  await deleting;
+  assert.equal(f.element('editor').open, false);
+  assert.equal(f.element('cancel-edit').disabled, false);
+  assert.equal(f.element('editor-body').inert, false);
+});
+
+test('a failed delete leaves the editor open and derives the Save button state', async () => {
+  const f = await fixture({ deleteStatus: 500 });
+  f.form.elements.title.value = 'Unsaved change';
+  await f.handlers['delete:click']();
+  await f.handlers['delete:click']();
+  assert.equal(f.element('editor').open, true);
+  assert.equal(f.element('save').disabled, false);
+  assert.equal(f.element('delete').disabled, false);
+  assert.match(f.element('form-status').textContent, /Save failed|could not be confirmed|Google Sheets request failed/);
+});
+
+test('delete clears every Sheet column, including custom ones', async () => {
+  const f = await fixture({ customHeaders: ['shelf_mark'] });
+  await f.handlers['delete:click']();
+  await f.handlers['delete:click']();
+  const clear = f.requests.find(request => request.url.includes('batchClear'));
+  const ranges = JSON.parse(clear.options.body).ranges;
+  assert.equal(ranges.length, 17);
+  assert.equal(ranges.at(-1), "'Books'!Q2");
+});
+
+test('saving reports a conflict when the row moves during the write', async () => {
+  let releaseWrite;
+  const writeGate = new Promise(resolve => { releaseWrite = resolve; });
+  const f = await fixture({ writeGate });
+  f.form.elements.title.value = 'Updated elsewhere';
+  const saving = f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  for (let index = 0; index < 20 && !f.requests.some(request => request.url.includes('values:batchUpdate')); index++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  f.changeRow(['different-id', '9780306406157', 'Someone else', 'Author', '', '', '2026-01-01']);
+  releaseWrite();
+  await saving;
+  assert.match(f.element('form-status').textContent, /moved in the Sheet while saving/);
+  assert.equal(f.element('book-editor-fields').hidden, false, 'the editor stays open');
+});
+
+test('deleting reports a conflict when another row occupies the cleared row', async () => {
+  const f = await fixture({ afterClear: () => ['other-id', '9780306406157', 'Someone else'] });
+  await f.handlers['delete:click']();
+  await f.handlers['delete:click']();
+  assert.match(f.element('form-status').textContent, /moved in the Sheet while deleting/);
+  assert.equal(f.element('editor').open, true, 'the editor stays open after a conflict');
 });

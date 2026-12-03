@@ -1914,6 +1914,22 @@
     if (current.some((value, index) => value !== String(original[headers[index]] ?? ''))) throw new Error('This book changed in the Sheet since you opened it. Your changes were not saved. Close this window, refresh, and review the latest version.');
     return matches[0].number;
   }
+  // The Sheets values API cannot compare-and-swap, so a collaborator can still
+  // move a row or reorder columns between the check above and a write. Re-read
+  // after the write and report a conflict instead of claiming success.
+  function rowConflict(action) {
+    refresh({ minimumIndicatorTime: 0 }).catch(() => {});
+    return new Error('This book moved in the Sheet while ' + action + '. Your change may not have been applied. Refresh and review the row.');
+  }
+  async function assertRowIdentity(rowNumber, expectedId, action) {
+    const data = await api(bookValuesPath);
+    const rows = data.values || [];
+    const freshHeaders = rows[0] || [];
+    if (JSON.stringify(freshHeaders) !== JSON.stringify(sheetHeaders)) throw rowConflict(action);
+    const idColumn = freshHeaders.indexOf('id');
+    const actualId = String(rows[rowNumber - 1]?.[idColumn] ?? '');
+    if (idColumn < 0 || actualId !== (expectedId || '')) throw rowConflict(action);
+  }
   function appendBook(book) {
     const values = [sheetHeaders.map(key => book[key] || '')];
     return api(bookValuesPath + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
@@ -1933,6 +1949,16 @@
     $('edit-from-details').disabled = pending;
     $('editor-body').inert = pending;
   }
+  function setBookDeletePending(pending) {
+    busy = pending;
+    updateBookSaveButton();
+    $('delete').disabled = pending;
+    $('delete').textContent = pending ? 'Deleting…' : 'Delete book';
+    $('cancel-edit').disabled = pending;
+    $('close-editor').disabled = pending;
+    $('edit-from-details').disabled = pending;
+    $('editor-body').inert = pending;
+  }
   $('delete').addEventListener('click', async () => {
     if (writesBlocked() || !canEdit || !editingBook?.id) return;
     if (!deleteArmed) {
@@ -1943,13 +1969,15 @@
       return;
     }
     resetDelete();
-    busy = true; $('save').disabled = true; $('delete').disabled = true; formStatus('Checking for changes…');
+    setBookDeletePending(true); formStatus('Checking for changes…');
     try {
       const rowNumber = await findUnchangedBook(editingBook);
-      await api('/values:batchClear', { method: 'POST', body: JSON.stringify({ ranges: headers.filter(key => sheetHeaders.includes(key)).map(key => "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber) }) });
+      const ranges = sheetHeaders.map(key => "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber);
+      await api('/values:batchClear', { method: 'POST', body: JSON.stringify({ ranges }) });
+      await assertRowIdentity(rowNumber, '', 'deleting');
       await finishChange('Book deleted.');
     } catch (error) { formStatus(message(error)); }
-    finally { busy = false; $('save').disabled = false; $('delete').disabled = false; }
+    finally { setBookDeletePending(false); }
   });
   let editorScanSequence = 0;
   async function stopScanner() { editorScanSequence++; $('scan-area').hidden = true; await scanner.stop(); }
@@ -2173,6 +2201,7 @@
         }));
         data.push({ range: "'Books'!" + column(sheetHeaders.indexOf('updated_at')) + rowNumber, values: [[timestamp]] });
         await api('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+        await assertRowIdentity(rowNumber, editingBook.id, 'saving');
         editingBook = valuesByHeader;
         for (const key of editableFields) form.elements[key].value = editingBook[key];
         setEditorMode(false);
