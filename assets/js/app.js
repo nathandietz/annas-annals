@@ -788,19 +788,30 @@
     if ($('editor').open) updateBookCover();
     renderCatalog();
   });
+  async function removeLegacyServiceWorkers() {
+    try {
+      const registrations = await window.navigator?.serviceWorker?.getRegistrations?.() || [];
+      for (const registration of registrations) {
+        try {
+          const worker = registration.active || registration.installing || registration.waiting;
+          const path = worker?.scriptURL ? new URL(worker.scriptURL).pathname : '';
+          if (path.endsWith('/service-worker.js')) await registration.unregister?.();
+        } catch {}
+      }
+    } catch {}
+  }
+  removeLegacyServiceWorkers();
   updateAppButton.addEventListener('click', async () => {
     updateAppButton.disabled = true;
     $('header-meta').hidden = false;
-    appUpdateFeedback.textContent = 'Checking for updates…';
+    appUpdateFeedback.textContent = 'Reloading app…';
     try {
-      const registration = await window.navigator?.serviceWorker?.getRegistration();
-      if (registration) await registration.update();
+      await removeLegacyServiceWorkers();
       const url = new URL(window.location.href);
       url.searchParams.set('_update', String(Date.now()));
-      appUpdateFeedback.textContent = 'Reloading app…';
       window.location.replace(url.href);
     } catch {
-      appUpdateFeedback.textContent = 'Could not check for updates. Check your connection and try again.';
+      appUpdateFeedback.textContent = 'Could not reload the app. Check your connection and try again.';
       updateAppButton.disabled = false;
     }
   });

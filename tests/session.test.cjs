@@ -1042,38 +1042,39 @@ test('the new library dialog tracks the visible viewport while it is open', asyn
   assert.equal(dialog.style['--new-library-viewport-top'], '0px');
 });
 
-test('update app checks the worker and reloads the same URL without a stale document', async () => {
+test('update app removes a legacy service worker and reloads the same URL', async () => {
   assert.ok(hasPageElement('#header-meta > #app-update-feedback'), 'The page provides the update feedback element in the header');
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const view = await openWindow(shared);
   view.handlers['settings-open:click']();
-  let finishUpdate;
-  const update = new Promise(resolve => { finishUpdate = resolve; });
-  view.window.navigator.serviceWorker = { getRegistration: async () => ({ update: () => update }) };
-  const updating = view.handlers['update-app:click']();
-  assert.equal(view.el('app-update-feedback').textContent, 'Checking for updates…');
-  assert.equal(view.el('library-count').hidden, false);
-  assert.equal(view.navigatedTo(), undefined);
-  finishUpdate();
-  await updating;
+  let unregistered = false;
+  view.window.navigator.serviceWorker = {
+    getRegistrations: async () => [{
+      active: { scriptURL: 'https://example.com/annals/service-worker.js' },
+      unregister: async () => { unregistered = true; }
+    }]
+  };
+  await view.handlers['update-app:click']();
+  assert.equal(unregistered, true, 'the removed worker is unregistered');
   assert.equal(view.el('app-update-feedback').textContent, 'Reloading app…');
   const url = new URL(view.navigatedTo());
   assert.equal(url.pathname, '/annals/'); assert.equal(url.searchParams.get('view'), 'library');
   assert.ok(url.searchParams.has('_update'));
 });
 
-test('update app reports a worker update failure without navigating', async () => {
+test('a failing legacy worker cleanup still reloads the app', async () => {
   const view = await openWindow(storage());
   view.handlers['settings-open:click']();
-  view.window.navigator.serviceWorker = { getRegistration: async () => ({update: async () => { throw new Error('offline'); }}) };
+  view.window.navigator.serviceWorker = {
+    getRegistrations: async () => [{
+      active: { scriptURL: 'https://example.com/annals/service-worker.js' },
+      unregister: async () => { throw new Error('offline'); }
+    }]
+  };
   await view.handlers['update-app:click']();
-  assert.equal(view.navigatedTo(), undefined);
-  assert.match(view.el('app-update-feedback').textContent, /could not/i);
+  assert.ok(new URL(view.navigatedTo()).searchParams.has('_update'));
+  assert.equal(view.el('app-update-feedback').textContent, 'Reloading app…');
   assert.equal(view.el('header-meta').hidden, false);
-  assert.equal(view.el('update-app').disabled, false);
-  view.handlers['mode-library:click']();
-  assert.equal(view.el('app-update-feedback').textContent, '');
-  assert.equal(view.el('header-meta').hidden, true);
 });
 
 test('update app reloads even without a service worker', async () => {
