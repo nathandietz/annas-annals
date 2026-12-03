@@ -135,7 +135,7 @@ Make sure to use the exact hostname and port above. `127.0.0.1` is a different O
 
 ## Repository layout
 
-- The root HTML pages, manifest, and service worker are the GitHub Pages entry points.
+- The root HTML pages and manifest are the GitHub Pages entry points.
 - [`assets/`](./assets/) contains browser scripts, styles, and icons.
 - [`tests/`](./tests/) contains Node tests and CSV fixtures. [`scripts/dev.sh`](./scripts/dev.sh) starts the local server with Tailscale.
 - [`docs/`](./docs/) contains the [backlog](./docs/TODO.md) and [exploration plan](./docs/EXPLORATION_PLAN.md).

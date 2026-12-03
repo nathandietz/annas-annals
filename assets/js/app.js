@@ -11,9 +11,6 @@
   }
   const config = window.LIBRARY_CONFIG;
   const appName = 'Anna’s Annals';
-  window.addEventListener('load', () => {
-    window.navigator?.serviceWorker?.register('service-worker.js').catch(() => {});
-  });
   const scrollTopButton = $('scroll-top');
   window.addEventListener('scroll', () => {
     const hidden = window.scrollY < 300;

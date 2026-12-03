@@ -75,19 +75,18 @@
         </p>
         <p>
           For ISBN lookups, your browser sends the ISBN to Open Library and,
-          when configured, Google Books to retrieve book details. If you enable
-          covers, your browser sends ISBNs from your catalog to Open Library to
-          fetch cover images. These lookup and cover requests carry no Google
-          access token, spreadsheet ID, or catalog notes. Camera frames, photos
-          selected for scanning, and CSV files selected for import are processed
-          in your browser. Saving imported or scanned book details sends the
-          resulting entries to Google Sheets.
+          when configured, Google Books to retrieve book details. These lookup
+          requests carry no Google access token, spreadsheet ID, or catalog
+          notes. Cover images are local CSS-drawn blue thumbnails; the app does
+          not fetch or cache cover images. Camera frames, photos selected for
+          scanning, and CSV files selected for import are processed in your
+          browser. Saving imported or scanned book details sends the resulting
+          entries to Google Sheets.
         </p>
         <p>
           GitHub Pages hosts the site. Your browser also connects to Google for
-          sign-in, APIs, and fonts and to jsDelivr to load the barcode scanner.
-          These providers receive standard connection information, such as your
-          IP address, when your browser contacts them.
+          sign-in, APIs, and fonts. These providers receive standard connection
+          information, such as your IP address, when your browser contacts them.
         </p>
       </section>
 
@@ -108,22 +107,19 @@
           remembered spreadsheet ID. It also stores the access token with its
           expiration time. The app discards an expired token when it checks the
           saved session. The browser’s session storage caches a catalog snapshot
-          for the current tab. If you enable covers, your browser can cache
-          cover images until they are evicted, you clear cached covers in the
-          app, or you clear the site’s data.
+          for the current tab.
         </p>
       </section>
 
       <section>
         <h2>Disconnecting and deleting data</h2>
         <p>
-          In the app, open <strong>Settings → Disconnect</strong> to clear the
-          saved token, remembered spreadsheet, saved Google email, and catalog
-          cache for the current tab. Turning off
+          In the app, open <strong>Settings → Disconnect session</strong> to
+          clear the saved token, remembered spreadsheet, saved Google email, and
+          catalog cache for the current tab. Turning off
           <strong>Remember my Google account</strong> clears the saved email.
-          You can also remove cached covers in Settings or clear the site’s data
-          using your browser. To revoke Google authorization, remove Anna’s
-          Annals from your
+          You can also clear the site’s data using your browser. To revoke
+          Google authorization, remove Anna’s Annals from your
           <a href="https://myaccount.google.com/connections"
             >Google Account connections</a
           >.
