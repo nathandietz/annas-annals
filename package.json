@@ -12,5 +12,8 @@
     "stylelint": "16.26.1",
     "stylelint-config-standard": "38.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": "^22.22.0 || >=24.8.0"
+  }
 }
