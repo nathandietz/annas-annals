@@ -66,6 +66,7 @@
   const cacheKey = 'annas-annals-catalog-snapshot';
   const editAccessKey = 'annas-annals-edit-access';
   let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = 16;
+  const writesBlocked = () => busy || creatingLibrary;
   let rememberedSheet = '', rememberedSheetName = '';
   let editingBook = null, viewMode = 'card', duplicatesMode = false, sortField = '', sortDirection = 1;
   let connectionAttempt = 0;
@@ -143,7 +144,7 @@
       $('scan-start-title').textContent = title;
       $('scan-start-subtitle').textContent = subtitle;
     }
-    for (const id of ['new-library', 'choose-sheet', 'expire-session']) {
+    for (const id of ['choose-sheet', 'expire-session']) {
       $(id).disabled = !libraryConnected;
     }
     $('disconnect').disabled = !libraryConnected && !rememberedSheet;
@@ -1103,7 +1104,7 @@
     }
 
     async function saveEdition() {
-      if (!canEdit || busy || finished || !isCurrent() || !metadata?.title?.trim()) return;
+      if (!canEdit || writesBlocked() || finished || !isCurrent() || !metadata?.title?.trim()) return;
       saving = busy = true;
       const label = addEditionButton.textContent;
       const moveFocus = document.activeElement === addEditionButton;
@@ -1338,7 +1339,7 @@
 
   // Google Sheets and library setup
   async function assignBookId(book, button) {
-    if (busy) return;
+    if (writesBlocked()) return;
     if (!sheetHeaders.includes('updated_at')) { status('Update the library before assigning an ID so the update time can be recorded.'); return; }
     busy = true; button.disabled = true; status('Checking the book before assigning an ID…');
     try {
@@ -1367,6 +1368,16 @@
     try { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem(editAccessKey); } catch {}
     try { localStorage.setItem(sessionKey, JSON.stringify(session)); } catch {}
   }
+  function resetLibraryViewState() {
+    duplicatesMode = false;
+    sortField = '';
+    sortDirection = 1;
+    $('library-sort').value = '';
+    setSearchText('');
+    $('check-isbn').value = '';
+    resetOwnershipCheck();
+    checkScanner.stop?.().catch(() => {});
+  }
   function openPicker(session, attempt) {
     if (attempt !== connectionAttempt) return;
     const mine = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
@@ -1374,23 +1385,14 @@
     new google.picker.PickerBuilder().addView(mine).addView(shared).setOAuthToken(session.token).setDeveloperKey(config.apiKey).setAppId(config.appId)
       .setCallback(async result => {
         if (attempt !== connectionAttempt || result.action !== google.picker.Action.PICKED) return;
-        if (busy) { connectionStatus('Finish the current library action before switching libraries.'); return; }
+        if (writesBlocked()) { connectionStatus('Finish the current library action before switching libraries.'); return; }
         const id = result.docs?.[0]?.id;
         if (!id) return;
         busy = true;
         try {
           const catalog = await loadCatalog({ id, accessToken: session.token });
           if (attempt !== connectionAttempt) return;
-          if (libraryConnected && id !== sheetId) {
-            duplicatesMode = false;
-            sortField = '';
-            sortDirection = 1;
-            $('library-sort').value = '';
-            setSearchText('');
-            $('check-isbn').value = '';
-            resetOwnershipCheck();
-            checkScanner.stop?.().catch(() => {});
-          }
+          if (libraryConnected && id !== sheetId) resetLibraryViewState();
           canEdit = false;
           useGoogleSession(session);
           sheetId = id;
@@ -1441,20 +1443,24 @@
     const data = await response.json().catch(() => ({}));
     if (token !== accessToken) return;
     if (!response.ok || !data.spreadsheetId) throw new Error(data.error?.message || 'The creation result could not be confirmed. Check Google Drive before trying again.');
-    const previousSheet = sheetId;
-    const previousSheetName = rememberedSheetName;
-    sheetId = data.spreadsheetId;
-    rememberSheet(sheetId, data.properties?.title || name);
+    const newId = data.spreadsheetId;
+    let catalog;
     try {
-      await refresh({ minimumIndicatorTime: 0 });
-      if (token === accessToken) { showLibrary(); status('New library created.'); }
-    }
-    catch (error) {
-      if (token !== accessToken) return;
-      sheetId = previousSheet;
-      if (previousSheet) rememberSheet(previousSheet, previousSheetName);
+      catalog = await loadCatalog({ id: newId, accessToken });
+    } catch (error) {
       throw new Error('The new spreadsheet was created, but could not be opened. Find it in Google Drive and reconnect. ' + message(error));
     }
+    if (token !== accessToken) return;
+    // Activate the new spreadsheet only after its headers and catalog are ready,
+    // so a write can never target it with the previous library's header order.
+    sheetId = newId;
+    rememberSheet(newId, catalog.title || data.properties?.title || name);
+    const updatedAt = Date.now();
+    applyCatalog(catalog, updatedAt);
+    resetLibraryViewState();
+    showLibrary();
+    showCatalogUpdated(updatedAt);
+    status('New library created.');
     } finally { creatingLibrary = false; }
   }
   async function reconnectLibrary(session, id, attempt) {
@@ -1483,7 +1489,7 @@
     }
   }
   function connect(mode = 'connect', libraryName = '') {
-    if (busy || reconnecting) return;
+    if (writesBlocked() || reconnecting) return;
     if (mode === 'choose') {
       checkSessionExpiry();
       if (!libraryConnected || !token) return;
@@ -1616,7 +1622,7 @@
     visualViewport.addEventListener('scroll', repositionOpenDialog);
   }
   function requestNewLibrary() {
-    if (!libraryConnected || creatingLibrary) return;
+    if (creatingLibrary) return;
     newLibraryName.value = 'My Library';
     if (visualViewport) positionNewLibraryDialog();
     newLibraryDialog.showModal();
@@ -1663,7 +1669,7 @@
 
   // Library upgrades and CSV transfer
   $('upgrade-library').addEventListener('click', () => {
-    if (!libraryConnected || !canEdit || busy || !libraryWidth || !needsUpdate()) return;
+    if (!libraryConnected || !canEdit || writesBlocked() || !libraryWidth || !needsUpdate()) return;
     const labels = { publisher: 'Publisher', publication_year: 'Publication year', shelf_location: 'Shelf location', category: 'Category', description: 'Description', series_name: 'Series name', volume_number: 'Volume number', pages: 'Pages', updated_at: 'Updated at' };
     const changes = missingHeaders().map(key => 'Add ' + (labels[key] || key));
     if (!headerFrozen) changes.push('Freeze the header row.');
@@ -1679,7 +1685,7 @@
   });
   $('cancel-upgrade').addEventListener('click', () => $('upgrade-dialog').close());
   $('confirm-upgrade').addEventListener('click', async () => {
-    if (!libraryConnected || !canEdit || busy || !libraryWidth || !needsUpdate()) return;
+    if (!libraryConnected || !canEdit || writesBlocked() || !libraryWidth || !needsUpdate()) return;
     $('upgrade-dialog').close(); busy = true; $('upgrade-library').disabled = true;
     try {
       status('Checking library columns…');
@@ -1733,7 +1739,7 @@
     } catch (error) { if (request === importReading) $('import-status').textContent = message(error); }
   });
   $('import-confirm').addEventListener('click', async () => {
-    if (!libraryConnected || busy || !importRows.length) return;
+    if (!libraryConnected || writesBlocked() || !importRows.length) return;
     if (missingHeaders().length) { $('import-status').textContent = 'Update the library before importing.'; return; }
     busy = true; $('import-confirm').disabled = true; $('import-cancel').disabled = true; $('import-file').disabled = true;
     try {
@@ -1787,7 +1793,7 @@
   }
   function updateBookSaveButton() {
     const canSave = editingBook ? hasBookEdits() : Boolean($('book-form').elements.title.value.trim());
-    $('save').disabled = busy || (editMode && !canSave);
+    $('save').disabled = writesBlocked() || (editMode && !canSave);
   }
   $('book-form').addEventListener('input', updateBookSaveButton);
 
@@ -1891,7 +1897,7 @@
     if (!editable) $('book-details-title').focus?.({ preventScroll: true });
   }
   addBookButton.addEventListener('click', () => {
-    if (canEdit) openEditor();
+    if (canEdit && !writesBlocked()) openEditor();
   });
   async function findUnchangedBook(original) {
     const data = await api(bookValuesPath);
@@ -1924,7 +1930,7 @@
     $('editor-body').inert = pending;
   }
   $('delete').addEventListener('click', async () => {
-    if (busy || !canEdit || !editingBook?.id) return;
+    if (writesBlocked() || !canEdit || !editingBook?.id) return;
     if (!deleteArmed) {
       deleteArmed = true; $('delete').textContent = 'Confirm delete';
       $('delete').classList.remove('secondary'); $('delete').classList.add('upgrade-button');
@@ -2128,7 +2134,7 @@
     } catch (error) { if (isCurrent()) resultStatus.textContent = message(error); } finally { $('lookup').disabled = false; }
   });
   $('book-form').addEventListener('submit', async event => {
-    event.preventDefault(); if (busy || !editMode || (editingBook && !hasBookEdits())) return;
+    event.preventDefault(); if (writesBlocked() || !editMode || (editingBook && !hasBookEdits())) return;
     if (missingHeaders().length) { formStatus('Update the library before saving book details. Close this window and choose Update library.'); return; }
     const form = event.currentTarget, enteredIsbn = form.elements.isbn.value.trim();
     const isbn = normalizeIsbn(enteredIsbn);
