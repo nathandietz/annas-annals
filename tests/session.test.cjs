@@ -7,8 +7,8 @@ const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
 async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate } = {}) {
-  const elements = {}, handlers = {}, requests = [], scanners = [], timers = [];
-  const document = { getElementById: id => el(id), createElement: () => ({ textContent: '', setAttribute() {}, addEventListener() {}, append() {} }), addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
+  const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [];
+  const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
   document.documentElement = el('html');
@@ -19,16 +19,18 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
   window.navigator.permissions = cameraPermissions;
-  const context = vm.createContext({ URL, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
+  let generatedId = 0;
+  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   if (google) {
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
     Object.assign(context, { google, gapi });
   }
-  for (const script of ['book-lookup.js', 'app.js']) {
+  for (const script of ['csv.js', 'book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
-  return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo };
+  return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo, created, blobs };
 }
 const sheetKey = 'annas-annals-sheet-id', sessionKey = 'annas-annals-google-session';
 test('the iPhone Scan tab shows camera help according to the current permission', async () => {
@@ -1305,4 +1307,69 @@ test('a failed new library load leaves the previous library usable', async () =>
   assert.equal(shared.getItem(sheetKey), 'old-sheet');
   assert.match(view.el('library-link').href, /spreadsheets\/d\/old-sheet\/edit$/);
   assert.match(view.el('status').textContent, /The new spreadsheet was created, but could not be opened/);
+});
+
+test('CSV import keeps distinct editions and skips only true duplicates', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const bookRows = [
+    ['id-1', '9780306406157', 'Edition One', 'Shared Author'],
+    ['id-2', '', 'No ISBN Book', 'Solo Author']
+  ];
+  const view = await openWindow(shared, 200, false, true, { bookRows });
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  view.el('import-dialog').showModal = () => { view.el('import-dialog').open = true; };
+  view.handlers['import-open:click']();
+  const csv = [
+    'title,author,isbn',
+    'Edition One,Shared Author,9780140328721',
+    'Edition One,Shared Author,9780306406157',
+    'Edition One,Shared Author,978-0-306-40615-7',
+    'no isbn book, solo   author,',
+    'No ISBN Book,,',
+    'Another Edition,Shared Author,9780140328721'
+  ].join('\n');
+  await view.handlers['import-file:change']({ target: { files: [{ size: csv.length, text: async () => csv }] } });
+  assert.equal(view.el('import-confirm').disabled, false);
+  assert.match(view.el('import-status').textContent, /^6 books ready to check/);
+
+  await view.handlers['import-confirm:click']();
+  const append = view.requests.find(request => request.url.includes(':append'));
+  const values = JSON.parse(append.options.body).values;
+  assert.equal(values.length, 2);
+  assert.equal(values[0][1], '9780140328721');
+  assert.equal(values[0][2], 'Edition One');
+  assert.equal(values[1][1], '');
+  assert.equal(values[1][2], 'No ISBN Book');
+  assert.equal(values[1][3], '');
+});
+
+test('CSV export includes custom columns and neutralizes formulas', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const catalogHeaders = [...headers, 'shelf_mark'];
+  const bookRows = [['id-1', '9780306406157', '=1+1', 'Author', '', '', '2026-01-01', '', '', '', '', '', '', '', '', '2026-01-02', 'MARK']];
+  const view = await openWindow(shared, 200, false, true, { catalogHeaders, bookRows });
+  view.handlers['export-csv:click']();
+  const csv = await view.blobs.at(-1).text();
+  assert.match(csv.split('\r\n')[0], /shelf_mark$/);
+  assert.match(csv, /'=1\+1/);
+  assert.match(csv, /,MARK\r\n/);
+});
+
+test('CSV import preserves custom Sheet columns', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const catalogHeaders = [...headers, 'shelf_mark'];
+  const view = await openWindow(shared, 200, false, true, { catalogHeaders });
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  view.el('import-dialog').showModal = () => { view.el('import-dialog').open = true; };
+  view.handlers['import-open:click']();
+  const csv = 'title,author,isbn,shelf_mark\nNew arrival,An author,9780140328721,MARK-2';
+  await view.handlers['import-file:change']({ target: { files: [{ size: csv.length, text: async () => csv }] } });
+  await view.handlers['import-confirm:click']();
+  const append = view.requests.find(request => request.url.includes(':append'));
+  const values = JSON.parse(append.options.body).values;
+  assert.equal(values.length, 1);
+  assert.equal(values[0][2], 'New arrival');
+  assert.equal(values[0].at(-1), 'MARK-2');
 });

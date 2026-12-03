@@ -50,10 +50,9 @@
   function desiredOrder(names) { return [...preferredHeaders.filter(key => names.includes(key)), ...names.filter(key => !headers.includes(key))]; }
   function needsUpdate() { return !headerFrozen || missingHeaders().length > 0 || JSON.stringify(sheetHeaders) !== JSON.stringify(desiredOrder(sheetHeaders)); }
   function record(row, names) {
-    return Object.fromEntries(headers.map(key => {
-      const index = names.indexOf(key);
-      return [key, index < 0 ? '' : String(row[index] ?? '')];
-    }));
+    const values = Object.fromEntries(names.map((key, index) => [key, String(row[index] ?? '')]).filter(([key]) => key));
+    for (const key of headers) if (!(key in values)) values[key] = '';
+    return values;
   }
 
   // Saved preferences and session state
@@ -1728,7 +1727,7 @@
       const rows = parseCsv(await file.text()); if (request !== importReading) return;
       const columns = rows.shift()?.map(value => value.trim()) || [];
       if (!columns.includes('title')) throw new Error('CSV must include a title column.');
-      if (new Set(columns).size !== columns.length || columns.some(key => !headers.includes(key))) throw new Error('CSV contains duplicate or unrecognized column names.');
+      if (new Set(columns).size !== columns.length || columns.some(key => !sheetHeaders.includes(key))) throw new Error('CSV contains duplicate or unrecognized column names.');
       if (rows.length > 1000) throw new Error('Import at most 1,000 books at a time.');
       if (rows.some(row => row.length > columns.length)) throw new Error('A CSV row has more fields than the header.');
       importRows = rows.map(row => Object.fromEntries(columns.map((key, i) => [key, (row[i] || '').trim()])));
@@ -1749,13 +1748,18 @@
       if (JSON.stringify(rows[0] || []) !== JSON.stringify(sheetHeaders)) throw new Error('Sheet headers changed. Refresh before importing.');
       const existing = rows.slice(1).map(row => record(row, sheetHeaders));
       const isbns = new Set(existing.map(book => normalizeIsbn(book.isbn)).filter(Boolean));
-      const titles = new Set(existing.filter(book => book.title).map(book => (book.title.trim() + '\u0000' + book.author.trim()).toLocaleLowerCase()));
+      const titleAuthors = new Set(existing.filter(book => !normalizeIsbn(book.isbn) && book.title).map(titleAuthorIdentity));
       const timestamp = new Date().toISOString(), additions = [];
       for (const book of importRows) {
         const isbn = book.isbn ? normalizeIsbn(book.isbn) : '';
-        const identity = (book.title + '\u0000' + (book.author || '')).toLocaleLowerCase();
-        if ((isbn && isbns.has(isbn)) || titles.has(identity)) continue;
-        if (isbn) isbns.add(isbn); titles.add(identity);
+        const identity = titleAuthorIdentity(book);
+        if (isbn) {
+          if (isbns.has(isbn)) continue;
+          isbns.add(isbn);
+        } else {
+          if (titleAuthors.has(identity)) continue;
+          titleAuthors.add(identity);
+        }
         const values = { ...book, isbn, id: crypto.randomUUID(), created_at: timestamp, updated_at: timestamp };
         additions.push(sheetHeaders.map(key => values[key] || ''));
       }
@@ -1770,7 +1774,8 @@
     finally { busy = false; $('import-confirm').disabled = !importRows.length; $('import-cancel').disabled = false; $('import-file').disabled = false; }
   });
   $('export-csv').addEventListener('click', () => {
-    const csv = formatCsv([headers, ...books.map(book => headers.map(key => book[key] || ''))]);
+    const exportHeaders = sheetHeaders.length ? sheetHeaders : headers;
+    const csv = formatCsv([exportHeaders, ...books.map(book => exportHeaders.map(key => book[key] || ''))]);
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
