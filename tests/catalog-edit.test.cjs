@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true, autoOpen = true } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -25,7 +25,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
     [row[left], row[right]] = [row[right], row[left]];
     for (const added of addedRows) [added[left], added[right]] = [added[right], added[left]];
   }
-  function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {} }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, attributes: {}, setAttribute() {}, toggleAttribute(name, enabled) { if (enabled) this.attributes[name] = ''; else this.removeAttribute(name); }, removeAttribute(name) { delete this.attributes[name]; }, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
+  function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, attributes: {}, setAttribute() {}, toggleAttribute(name, enabled) { if (enabled) this.attributes[name] = ''; else this.removeAttribute(name); }, removeAttribute(name) { delete this.attributes[name]; }, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
   const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
   element('editor').style = {};
   element('check-result').hidden = true;
@@ -41,8 +41,8 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const card = element('books').children[0];
   const edit = card.children.find(child => child.classList.contains('book-actions')).children.find(child => child.className.includes('book-edit'));
   assert.ok(edit);
-  edit.onclick({ stopPropagation() {} });
-  return { handlers, form, requests, element, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; }, swapHeaders };
+  if (autoOpen) edit.onclick({ stopPropagation() {} });
+  return { handlers, form, requests, element, edit, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; }, swapHeaders };
 }
 
 test('editing checks the fresh row before writing', async () => {
@@ -954,4 +954,15 @@ test('library update does not expand a sheet with enough columns', async () => {
   const requests = JSON.parse(write.options.body).requests;
   assert.equal(requests.some(request => request.appendDimension), false);
   assert.ok(requests.some(request => request.updateSheetProperties));
+});
+
+test('a row without an ID can be assigned one', async () => {
+  const f = await fixture({ initialRow: ['', '9780306406157', 'Unsaved book', 'Author'], autoOpen: false });
+  f.edit.onclick({ stopPropagation() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  const write = f.requests.find(request => request.url.includes('values:batchUpdate'));
+  assert.ok(write, 'the ID assignment writes to the Sheet');
+  const data = JSON.parse(write.options.body).data;
+  assert.equal(data.find(item => item.range.endsWith('A2')).values[0][0], 'new-id');
+  assert.ok(!Number.isNaN(Date.parse(data.find(item => item.range.endsWith('P2')).values[0][0])));
 });

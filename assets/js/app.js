@@ -11,6 +11,13 @@
   }
   const config = window.LIBRARY_CONFIG;
   const appName = 'Anna’s Annals';
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('_update')) {
+      url.searchParams.delete('_update');
+      window.history?.replaceState(null, '', url.href);
+    }
+  } catch {}
   const scrollTopButton = $('scroll-top');
   window.addEventListener('scroll', () => {
     const hidden = window.scrollY < 300;
@@ -105,6 +112,7 @@
     pendingHeaderUpdate = undefined;
     headerStatus.classList.toggle('is-refreshing', refreshing);
     headerStatus.textContent = message;
+    updateRefreshButton();
   };
   function connectionStatus(message) {
     if (libraryConnected) {
@@ -144,6 +152,7 @@
       $(id).disabled = !libraryConnected;
     }
     $('disconnect').disabled = !libraryConnected && !rememberedSheet;
+    updateRefreshButton();
   }
   function setReconnecting(value) {
     reconnecting = value;
@@ -386,7 +395,6 @@
     || (/Macintosh/i.test(userAgent) && window.navigator.maxTouchPoints > 1);
   const isSafari = /Version\/[\d.]+\s+(?:Mobile\/\S+\s+)?Safari\//i.test(userAgent);
   const isAndroid = /Android/i.test(userAgent);
-  document.documentElement?.classList.toggle('ios-safari-tab', isIOS && isSafari && !standalone);
   const installGuidance = $('home-screen-install');
   const iphoneGuidance = $('home-screen-iphone');
   const androidGuidance = $('home-screen-android');
@@ -796,9 +804,15 @@
       updateAppButton.disabled = false;
     }
   });
+  function updateRefreshButton() {
+    const button = $('refresh-library');
+    button.hidden = !libraryConnected;
+    button.disabled = !libraryConnected || writesBlocked() || isCatalogRefreshing();
+  }
   function updateLibraryTools() {
     $('import-open').hidden = libraryConnected && !showEditingTools;
     $('upgrade-library').disabled = !libraryConnected || !canEdit || !needsUpdate();
+    updateRefreshButton();
   }
   async function checkPermission() {
     const currentSheet = sheetId, currentToken = token;
@@ -874,6 +888,11 @@
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
+  $('refresh-library').addEventListener('click', async () => {
+    if (!libraryConnected || writesBlocked() || isCatalogRefreshing()) return;
+    try { await refresh(); }
+    catch (error) { status('Catalog refresh failed: ' + message(error)); }
+  });
 
   // ISBN checks and scanner controls
   const previewIsbn = $('check-preview-isbn');
@@ -1102,6 +1121,7 @@
     async function saveEdition() {
       if (!canEdit || writesBlocked() || finished || !isCurrent() || !metadata?.title?.trim()) return;
       saving = busy = true;
+      updateRefreshButton();
       const label = addEditionButton.textContent;
       const moveFocus = document.activeElement === addEditionButton;
       addEditionButton.disabled = true;
@@ -1147,6 +1167,7 @@
         if (isCurrent()) checkSaveStatus.textContent = 'Couldn’t confirm the save. ' + message(error);
       } finally {
         saving = busy = false;
+        updateRefreshButton();
         if (isCurrent()) {
           addEditionButton.disabled = false;
           addEditionButton.textContent = label;
@@ -1350,7 +1371,7 @@
       try { await refresh(); status('ID assigned. You can now edit the book.'); }
       catch (error) { status('ID assigned, but refresh failed: ' + message(error)); }
     } catch (error) { status('Could not confirm ID assignment: ' + message(error) + ' Refresh before trying again.'); }
-    finally { busy = false; button.disabled = false; }
+    finally { busy = false; button.disabled = false; updateRefreshButton(); }
   }
   function useGoogleSession(session) {
     activateSession(session);
@@ -1378,6 +1399,7 @@
         const id = result.docs?.[0]?.id;
         if (!id) return;
         busy = true;
+        updateRefreshButton();
         try {
           const catalog = await loadCatalog({ id, accessToken: session.token });
           if (attempt !== connectionAttempt) return;
@@ -1394,6 +1416,7 @@
           if (attempt === connectionAttempt) connectionStatus('Could not open the selected Sheet: ' + message(error));
         } finally {
           busy = false;
+          updateRefreshButton();
         }
       }).build().setVisible(true);
   }
@@ -1736,6 +1759,7 @@
     if (!libraryConnected || writesBlocked() || !importRows.length) return;
     if (missingHeaders().length) { $('import-status').textContent = 'Update the library before importing.'; return; }
     busy = true; $('import-confirm').disabled = true; $('import-cancel').disabled = true; $('import-file').disabled = true;
+    updateRefreshButton();
     try {
       $('import-status').textContent = 'Checking current library…';
       const data = await api(bookValuesPath);
@@ -1766,7 +1790,7 @@
       $('import-dialog').close();
       refresh().then(() => status(result)).catch(error => status(result + ' Catalog refresh failed: ' + message(error)));
     } catch (error) { $('import-status').textContent = 'Import failed or could not be confirmed: ' + message(error) + ' Refresh and check the Sheet before retrying.'; }
-    finally { busy = false; $('import-confirm').disabled = !importRows.length; $('import-cancel').disabled = false; $('import-file').disabled = false; }
+    finally { busy = false; $('import-confirm').disabled = !importRows.length; $('import-cancel').disabled = false; $('import-file').disabled = false; updateRefreshButton(); }
   });
   $('export-csv').addEventListener('click', () => {
     const exportHeaders = sheetHeaders.length ? sheetHeaders : headers;
@@ -1948,6 +1972,7 @@
     $('close-editor').disabled = pending;
     $('edit-from-details').disabled = pending;
     $('editor-body').inert = pending;
+    updateRefreshButton();
   }
   function setBookDeletePending(pending) {
     busy = pending;
@@ -1958,6 +1983,7 @@
     $('close-editor').disabled = pending;
     $('edit-from-details').disabled = pending;
     $('editor-body').inert = pending;
+    updateRefreshButton();
   }
   $('delete').addEventListener('click', async () => {
     if (writesBlocked() || !canEdit || !editingBook?.id) return;
@@ -2103,6 +2129,7 @@
   $('photo').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
+    event.target.value = '';
     const generation = editorGeneration;
     try {
       const result = await scanner.scanFile(file);

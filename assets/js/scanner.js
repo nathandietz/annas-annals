@@ -1,3 +1,4 @@
+'use strict';
 function createCameraPreview(readerId) {
   let frame = null, canvas = null, preview = null, drawFrame = null;
   function cancelFrame() {
@@ -77,8 +78,9 @@ async function boostBarcodeContrast(file) {
   }
 }
 
-/* Keep camera objects outside Alpine's reactive proxies. Serialize camera/file
- * operations so closing a modal or choosing a photo during startup is safe. */
+/* Keep camera objects in this closure rather than in UI state. Serialize
+ * camera/file operations so closing a modal or choosing a photo during startup
+ * is safe. */
 function createLibraryScanner(readerId = 'universal-qr-reader') {
   let instance = null;
   let queue = Promise.resolve();
@@ -210,6 +212,8 @@ function createLibraryScanner(readerId = 'universal-qr-reader') {
           }
           if (current !== session) return null;
           throw originalError;
+        } finally {
+          if (current === session) await release();
         }
       });
     },

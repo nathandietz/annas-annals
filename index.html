@@ -14,6 +14,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Annals" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icons/icon-180.png" />
     <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
     <title>Anna’s Annals</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,13 +23,13 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=desktop-catalog-scroll" />
+    <link
+      rel="stylesheet"
+      href="assets/css/style.css?v=desktop-catalog-scroll"
+    />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
-    <script
-      src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8"
-      async
-    ></script>
+    <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
     <script
       src="assets/js/scanner.js?v=photo-barcode-contrast-1"
       defer
@@ -496,6 +497,9 @@
               </button>
             </div>
           </div>
+          <button id="refresh-library" class="secondary" type="button" hidden>
+            Refresh
+          </button>
           <button id="all-books" class="secondary" type="button" hidden>
             All books
           </button>
@@ -517,7 +521,7 @@
           >
             <span id="signin-title">Connect Google Sheet</span>
             <span id="signin-subtitle" class="small-text connect-subtitle"
-              >Sign in to Google Google Drive.</span
+              >Sign in to Google Drive.</span
             >
           </button>
           <p id="connect-status" class="hint" role="status" hidden></p>
@@ -968,7 +972,7 @@
                     ><input
                       type="text"
                       name="isbn"
-                      inputmode="numeric"
+                      inputmode="text"
                       autocomplete="off"
                   /></label>
                   <div id="lookup-actions" class="wide-field action-group">
@@ -1042,16 +1046,16 @@
           <a href="terms.html">Terms of service</a>
         </nav>
       </footer>
+      <button
+        id="scroll-top"
+        class="round-button icon-control scroll-top"
+        type="button"
+        aria-label="Scroll to top"
+        title="Scroll to top"
+        hidden
+      >
+        <span class="material-symbol" aria-hidden="true">arrow_upward</span>
+      </button>
     </main>
-    <button
-      id="scroll-top"
-      class="round-button icon-control scroll-top"
-      type="button"
-      aria-label="Scroll to top"
-      title="Scroll to top"
-      hidden
-    >
-      <span class="material-symbol" aria-hidden="true">arrow_upward</span>
-    </button>
   </body>
 </html>

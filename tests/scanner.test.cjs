@@ -169,3 +169,17 @@ test('the cropped camera image stays frozen until the preview restarts', async (
   await f.scanner.stop();
   assert.equal(frames.size, 0);
 });
+
+test('photo decoding releases its scanner instance after success', async () => {
+  const f = fixture();
+  assert.equal(await f.scanner.scanFile({ code: '9780306406157' }), '9780306406157');
+  assert.equal(f.instances.length, 1);
+  assert(f.instances[0].cleared, 'the photo scanner is released');
+});
+
+test('photo decoding releases its scanner instance after failure', async () => {
+  const f = fixture({ photoFails: true });
+  await assert.rejects(f.scanner.scanFile({}), /No barcode/);
+  assert.equal(f.instances.length, 1);
+  assert(f.instances[0].cleared, 'the failed photo scanner is released');
+});
