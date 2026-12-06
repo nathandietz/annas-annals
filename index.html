@@ -23,7 +23,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,calendar_month,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=lending-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=lending-7" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
@@ -35,8 +35,8 @@
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=audit-fixes-1" defer></script>
     <script src="assets/js/loans.js?v=lending-1" defer></script>
-    <script src="assets/js/loan-view.js?v=lending-1" defer></script>
-    <script src="assets/js/app.js?v=lending-1" defer></script>
+    <script src="assets/js/loan-view.js?v=lending-7" defer></script>
+    <script src="assets/js/app.js?v=lending-7" defer></script>
   </head>
   <body>
     <template id="book-row-template">
@@ -443,7 +443,12 @@
           ></p>
         </div>
       </section>
-      <section id="library" aria-labelledby="library-title" hidden>
+      <section
+        id="library"
+        class="catalog-view"
+        aria-labelledby="library-title"
+        hidden
+      >
         <h2 id="library-title" class="semibold page-title">Library</h2>
         <div class="toolbar">
           <div class="library-tools control-group">
@@ -504,9 +509,6 @@
               </button>
             </div>
           </div>
-          <button id="refresh-library" class="secondary" type="button" hidden>
-            Refresh
-          </button>
           <button id="all-books" class="secondary" type="button" hidden>
             All books
           </button>
@@ -665,14 +667,48 @@
           </table>
         </div>
       </section>
-      <section id="loans-view" aria-labelledby="loans-title" hidden>
-        <div class="loans-heading">
-          <h2 id="loans-title" class="semibold page-title">Loans</h2>
-          <div class="action-group loans-actions">
-            <button id="loans-refresh" class="secondary" type="button" hidden>
-              Refresh
-            </button>
-            <button id="loans-new" type="button" hidden>New loan</button>
+      <section
+        id="loans-view"
+        class="catalog-view"
+        aria-labelledby="loans-title"
+        hidden
+      >
+        <h2 id="loans-title" class="semibold page-title">Loans</h2>
+        <div class="toolbar">
+          <div class="library-tools control-group">
+            <div class="catalog-search control-group">
+              <search class="search-wrap">
+                <span class="material-symbol muted" aria-hidden="true"
+                  >search</span
+                >
+                <input
+                  class="body-text"
+                  id="loans-search"
+                  type="search"
+                  placeholder="Search loans"
+                  aria-label="Search by title or borrower"
+                  autocomplete="off"
+                  disabled
+                />
+                <button
+                  id="loans-search-clear"
+                  class="overlay muted icon-control plain-button search-clear"
+                  type="button"
+                  aria-label="Clear search"
+                  hidden
+                ></button>
+              </search>
+              <button
+                id="loans-new"
+                class="plain-button quiet-button catalog-add"
+                type="button"
+                aria-label="New loan"
+                title="New loan"
+                hidden
+              >
+                <span class="add-symbol" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
         </div>
         <p id="loans-status" role="status" hidden></p>
@@ -693,52 +729,25 @@
           <ul id="loans-issue-list"></ul>
         </section>
         <div id="loans-results" hidden>
-          <div class="loans-toolbar">
-            <div
-              class="control-group loan-filters"
-              role="group"
-              aria-label="Show loans"
-            >
-              <button
-                id="loans-filter-active"
-                class="plain-button"
-                data-loan-filter="active"
-                type="button"
-                aria-pressed="true"
-              >
-                Active
-              </button>
-              <button
-                id="loans-filter-overdue"
-                class="plain-button"
-                data-loan-filter="overdue"
-                type="button"
-                aria-pressed="false"
-              >
-                Overdue
-              </button>
-              <button
-                id="loans-filter-returned"
-                class="plain-button"
-                data-loan-filter="returned"
-                type="button"
-                aria-pressed="false"
-              >
-                Returned
-              </button>
-            </div>
-            <label>
-              Search by title or borrower
-              <input id="loans-search" type="search" />
-            </label>
+          <div class="catalog-filter control-group">
+            <label for="loans-filter">Show</label>
+            <select id="loans-filter">
+              <option value="active">Active</option>
+              <option value="overdue">Overdue</option>
+              <option value="returned">Returned</option>
+            </select>
           </div>
           <p
             id="loans-empty"
-            class="panel loans-setup muted"
+            class="empty-state muted"
             role="status"
             hidden
           ></p>
-          <ul id="loans-list" class="loan-list" aria-label="Loans"></ul>
+          <ul
+            id="loans-list"
+            class="books catalog-list"
+            aria-label="Loans"
+          ></ul>
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>

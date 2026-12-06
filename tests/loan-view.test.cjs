@@ -5,13 +5,14 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { hasPageElement } = require('./helpers/templates.cjs');
 
-test('main navigation includes Loans and the Loans view has three labeled filters', () => {
+test('main navigation includes Loans and the Loans view has a labeled status dropdown', () => {
   assert.ok(hasPageElement('#mode-toggle #mode-loans[aria-controls="loans-view"]'));
   assert.ok(hasPageElement('#loans-view[aria-labelledby="loans-title"]'));
+  assert.ok(hasPageElement('#loans-view label[for="loans-filter"]'));
   for (const filter of ['active', 'overdue', 'returned']) {
-    assert.ok(hasPageElement(`#loans-view button[data-loan-filter="${filter}"]`));
+    assert.ok(hasPageElement(`#loans-filter option[value="${filter}"]`));
   }
-  assert.ok(hasPageElement('#loans-view label #loans-search'));
+  assert.ok(hasPageElement('#loans-view .catalog-search .search-wrap #loans-search'));
 });
 
 test('checkout dialog exposes labeled copy search, borrower and due date fields', () => {
@@ -88,8 +89,9 @@ test('the active view puts overdue and dated loans ahead of undated loans', () =
     loan('Undated'), loan('Soon', '2026-12-07'), loan('Past', '2026-12-04', { overdue: true }),
     loan('Returned borrower', '', { returnedAt: '2026-12-01T17:00:00.000Z' }),
   ] });
-  assert.deepEqual(get('loans-list').children.map(row => row.children[1].textContent.trim()), ['Past', 'Soon', 'Undated']);
-  get('loans-filter-returned').onclick();
+  assert.deepEqual(get('loans-list').children.map(row => row.children[0].children[1].children.at(-2).textContent.trim()), ['Past', 'Soon', 'Undated']);
+  get('loans-filter').value = 'returned';
+  get('loans-filter').onchange();
   assert.match(get('loans-list').textContent, /Returned borrower/);
   get('loans-search').value = 'other borrower';
   get('loans-search').oninput();
@@ -99,13 +101,19 @@ test('the active view puts overdue and dated loans ahead of undated loans', () =
 test('a viewer sees the copy’s checkout and return dates without lending controls', () => {
   const { get } = fixture({
     canEdit: false, books: [book('first')], book: book('first'),
-    loans: [loan('Previous borrower', '', { returnedAt: '2026-12-01T17:00:00.000Z' })],
+    loans: [loan('Previous borrower', '2026-11-30', { returnedAt: '2026-12-01T17:00:00.000Z' })],
   });
   assert.equal(get('loans-new').hidden, true);
   assert.equal(get('book-lending-action').hidden, true);
   assert.match(get('book-lending-history').textContent, /Previous borrower/);
   assert.match(get('book-lending-history').textContent, /Nov 10, 2026/);
   assert.match(get('book-lending-history').textContent, /Dec 1, 2026/);
+  const dates = get('book-lending-history').children[0].children[1];
+  assert.equal(dates.tagName, 'dl');
+  assert.deepEqual(dates.children.map(group => group.children.map(field => field.tagName)), [
+    ['dt', 'dd'], ['dt', 'dd'], ['dt', 'dd'],
+  ]);
+  assert.deepEqual(dates.children.map(group => group.children[0].textContent), ['Returned', 'Checked out', 'Due']);
 });
 
 test('checkout picks the exact copy among duplicate ISBNs and retries the same loan ID', async () => {
@@ -140,7 +148,8 @@ test('updates outside Loans leave the ledger untouched and preserve its filters'
   const { get, state, view } = fixture({ books: [book('first')], loans: [
     loan('Reader'), loan('Returned reader', '', { returnedAt: '2026-12-01T17:00:00.000Z' }),
   ] });
-  get('loans-filter-returned').onclick();
+  get('loans-filter').value = 'returned';
+  get('loans-filter').onchange();
   get('loans-search').value = 'Returned reader';
   get('loans-search').oninput();
   const displayedRow = get('loans-list').children[0];

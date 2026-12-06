@@ -104,7 +104,6 @@
   let lendingError = '', lendingNotice = '';
   const loansView = createLoanView({
     connect: () => setMainView('library'),
-    refresh: refreshLending,
     enable: () => changeLending(async (targetApi, _metadata, target) => {
       const metadata = await loanSheet.enable(targetApi);
       if (isLendingTargetCurrent(target)) applyLendingMetadata(metadata);
@@ -128,7 +127,7 @@
     pendingHeaderUpdate = undefined;
     headerStatus.classList.toggle('is-refreshing', refreshing);
     headerStatus.textContent = message;
-    updateRefreshButton();
+    renderLending();
   };
   function connectionStatus(message) {
     if (libraryConnected) {
@@ -168,7 +167,7 @@
       $(id).disabled = !libraryConnected;
     }
     $('disconnect').disabled = !libraryConnected && !rememberedSheet;
-    updateRefreshButton();
+    renderLending();
   }
   function setReconnecting(value) {
     reconnecting = value;
@@ -444,7 +443,7 @@
   function renderLending() {
     const connected = libraryConnected && Boolean(sheetId && token);
     loansView.render({
-      visible: mainView === 'loans', connected, canEdit, busy: writesBlocked(),
+      visible: mainView === 'loans', connected, canEdit, showFallbackCovers, busy: writesBlocked(),
       loading: Boolean(lendingRead) || (connected && !lendingMetadata && !lendingError),
       data: lendingData, error: lendingError, notice: lendingNotice, books,
       book: connected && $('editor').open && !editMode ? editingBook : null
@@ -482,21 +481,6 @@
     return request.promise;
   }
 
-  async function refreshLending() {
-    if (!libraryConnected || writesBlocked()) return;
-    const target = lendingTarget;
-    lendingNotice = '';
-    try {
-      await refresh({ minimumIndicatorTime: 0 });
-    } catch (error) {
-      if (isLendingTargetCurrent(target)) {
-        lendingError = 'Could not refresh the library. ' + message(error);
-        status(lendingError);
-        renderLending();
-      }
-    }
-  }
-
   async function changeLending(action, confirmation, rejectFailure = false) {
     const target = lendingTarget;
     if (!libraryConnected || !canEdit || writesBlocked() || !lendingMetadata || !isLendingTargetCurrent(target)) {
@@ -508,7 +492,7 @@
     busy = true;
     lendingNotice = '';
     lendingError = '';
-    updateRefreshButton();
+    renderLending();
     try {
       await action(lendingApi(target), lendingMetadata, target);
       if (isLendingTargetCurrent(target)) lendingNotice = confirmation;
@@ -521,7 +505,7 @@
         if (lendingWrite === operation) {
           lendingWrite = undefined;
           busy = false;
-          updateRefreshButton();
+          renderLending();
         }
       }
     }
@@ -922,6 +906,7 @@
   compactLayout?.addEventListener?.('change', renderCatalog);
   $('show-fallback-covers').addEventListener('change', () => {
     showFallbackCovers = $('show-fallback-covers').checked;
+    renderLending();
     try { localStorage.setItem(fallbackCoverStorageKey, String(showFallbackCovers)); } catch {}
     if ($('editor').open) updateBookCover();
     renderCatalog();
@@ -953,16 +938,10 @@
       updateAppButton.disabled = false;
     }
   });
-  function updateRefreshButton() {
-    const button = $('refresh-library');
-    button.hidden = !libraryConnected;
-    button.disabled = !libraryConnected || writesBlocked() || isCatalogRefreshing();
-    renderLending();
-  }
   function updateLibraryTools() {
     $('import-open').hidden = libraryConnected && !showEditingTools;
     $('upgrade-library').disabled = !libraryConnected || !canEdit || !needsUpdate();
-    updateRefreshButton();
+    renderLending();
   }
   async function checkPermission() {
     const currentSheet = sheetId, currentToken = token;
@@ -1044,11 +1023,6 @@
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
   $('mode-loans').addEventListener('click', () => setMainView('loans'));
-  $('refresh-library').addEventListener('click', async () => {
-    if (!libraryConnected || writesBlocked() || isCatalogRefreshing()) return;
-    try { await refresh(); }
-    catch (error) { status('Catalog refresh failed: ' + message(error)); }
-  });
 
   // ISBN checks and scanner controls
   const previewIsbn = $('check-preview-isbn');
@@ -1277,7 +1251,7 @@
     async function saveEdition() {
       if (!canEdit || writesBlocked() || finished || !isCurrent() || !metadata?.title?.trim()) return;
       saving = busy = true;
-      updateRefreshButton();
+      renderLending();
       const label = addEditionButton.textContent;
       const moveFocus = document.activeElement === addEditionButton;
       addEditionButton.disabled = true;
@@ -1323,7 +1297,7 @@
         if (isCurrent()) checkSaveStatus.textContent = 'Couldn’t confirm the save. ' + message(error);
       } finally {
         saving = busy = false;
-        updateRefreshButton();
+        renderLending();
         if (isCurrent()) {
           addEditionButton.disabled = false;
           addEditionButton.textContent = label;
@@ -1530,7 +1504,7 @@
       catch (error) { status('ID assigned, but refresh failed: ' + message(error)); }
       return id;
     } catch (error) { status('Could not confirm ID assignment: ' + message(error) + ' Refresh before trying again.'); }
-    finally { busy = false; if (button) button.disabled = false; updateRefreshButton(); }
+    finally { busy = false; if (button) button.disabled = false; renderLending(); }
   }
   async function assignDetailsId(book) {
     if (!canEdit || !libraryConnected || !$('editor').open || editMode || editingBook !== book || book.id) return;
@@ -1567,7 +1541,7 @@
         const id = result.docs?.[0]?.id;
         if (!id) return;
         busy = true;
-        updateRefreshButton();
+        renderLending();
         try {
           const catalog = await loadCatalog({ id, accessToken: session.token });
           if (attempt !== connectionAttempt) return;
@@ -1584,7 +1558,7 @@
           if (attempt === connectionAttempt) connectionStatus('Could not open the selected Sheet: ' + message(error));
         } finally {
           busy = false;
-          updateRefreshButton();
+          renderLending();
         }
       }).build().setVisible(true);
   }
@@ -1642,7 +1616,7 @@
     showLibrary();
     showCatalogUpdated(updatedAt);
     status('New library created.');
-    } finally { creatingLibrary = false; updateRefreshButton(); }
+    } finally { creatingLibrary = false; renderLending(); }
   }
   async function reconnectLibrary(session, id, attempt) {
     try {
@@ -1930,7 +1904,7 @@
     if (!libraryConnected || writesBlocked() || !importRows.length) return;
     if (missingHeaders().length) { $('import-status').textContent = 'Update the library before importing.'; return; }
     busy = true; $('import-confirm').disabled = true; $('import-cancel').disabled = true; $('import-file').disabled = true;
-    updateRefreshButton();
+    renderLending();
     try {
       $('import-status').textContent = 'Checking current library…';
       const data = await api(bookValuesPath);
@@ -1961,7 +1935,7 @@
       $('import-dialog').close();
       refresh().then(() => status(result)).catch(error => status(result + ' Catalog refresh failed: ' + message(error)));
     } catch (error) { $('import-status').textContent = 'Import failed or could not be confirmed: ' + message(error) + ' Refresh and check the Sheet before retrying.'; }
-    finally { busy = false; $('import-confirm').disabled = !importRows.length; $('import-cancel').disabled = false; $('import-file').disabled = false; updateRefreshButton(); }
+    finally { busy = false; $('import-confirm').disabled = !importRows.length; $('import-cancel').disabled = false; $('import-file').disabled = false; renderLending(); }
   });
   $('export-csv').addEventListener('click', () => {
     const exportHeaders = sheetHeaders.length ? sheetHeaders : headers;
@@ -2149,7 +2123,7 @@
     $('close-editor').disabled = pending;
     $('edit-from-details').disabled = pending;
     $('editor-body').inert = pending;
-    updateRefreshButton();
+    renderLending();
   }
   function setBookDeletePending(pending) {
     busy = pending;
@@ -2160,7 +2134,7 @@
     $('close-editor').disabled = pending;
     $('edit-from-details').disabled = pending;
     $('editor-body').inert = pending;
-    updateRefreshButton();
+    renderLending();
   }
   $('delete').addEventListener('click', async () => {
     if (writesBlocked() || !canEdit || !editingBook?.id) return;

@@ -3,7 +3,7 @@
 function createLoanView(actions) {
   const $ = id => document.getElementById(id);
   const filters = ['active', 'overdue', 'returned'];
-  const filterButtons = new Map(filters.map(name => [name, $('loans-filter-' + name)]));
+  const filterSelect = $('loans-filter');
   const dialog = $('loan-dialog');
   const form = $('loan-form');
   const copySearch = $('loan-copy-search');
@@ -66,7 +66,9 @@ function createLoanView(actions) {
     } else {
       field.textContent = '—';
     }
-    list.append(node('dt', label), field);
+    const group = node('div');
+    group.append(node('dt', label), field);
+    list.append(group);
   }
 
   function activeLoans(bookId) {
@@ -100,14 +102,16 @@ function createLoanView(actions) {
   }
 
   function loanListRow(loan) {
-    const row = node('li', '', 'loan-row');
+    const row = node('li', '', 'book loan-row');
     const book = bookMatch(loan);
-    const title = node('div');
+    const title = node('div', '', 'book-details');
     if (book) {
-      const open = node('button', bookLabel(book), 'plain-button loan-title-link');
+      const open = node('button', bookLabel(book), 'plain-button book-title-button');
       open.type = 'button';
       open.addEventListener('click', () => actions.openBook(book));
-      title.append(open);
+      const heading = node('h3');
+      heading.append(open);
+      title.append(heading);
       if (book.author) title.append(node('p', book.author, 'muted'));
     } else {
       title.append(node('p', loan.titleAtCheckout || 'Unknown book', 'semibold'));
@@ -125,7 +129,13 @@ function createLoanView(actions) {
       dateField(dates, loan.overdue ? 'Due (overdue)' : 'Due', loan.dueOn, true);
       if (loan.overdue) dates.className = 'loan-warning';
     }
-    row.append(title, node('p', loan.borrower), dates);
+    title.append(node('p', loan.borrower), dates);
+    const content = node('div', '', 'book-content');
+    const cover = node('div', '', 'book-cover card-cover');
+    cover.setAttribute('aria-hidden', 'true');
+    cover.hidden = state.showFallbackCovers === false;
+    content.append(cover, title);
+    row.append(content);
     if (state.canEdit && !loan.returnedAt) {
       const button = node('button', 'Mark returned', 'secondary loan-return');
       button.type = 'button';
@@ -152,7 +162,7 @@ function createLoanView(actions) {
     const previousFocus = document.activeElement;
     const restoreFocus = previousFocus && list.contains(previousFocus);
     list.replaceChildren(...found.map(loanListRow));
-    if (restoreFocus) filterButtons.get(filter).focus();
+    if (restoreFocus) filterSelect.focus();
     message('loans-empty', found.length ? '' : loanSearch.value.trim() ? 'No loans match your search.' : {
       active: 'No copies are on loan.',
       overdue: 'No loans are overdue.',
@@ -173,7 +183,9 @@ function createLoanView(actions) {
         'An editor needs to enable lending for this library.';
     showButton($('loans-connect'), !connected);
     showButton($('loans-enable'), connected && setup && canEdit, waiting);
-    showButton($('loans-refresh'), connected, waiting);
+    loanSearch.disabled = !enabled;
+    filterSelect.disabled = !enabled;
+    $('loans-search-clear').hidden = !loanSearch.value;
     showButton(newLoan, enabled && canEdit, waiting || Boolean(error));
     $('loans-results').hidden = !enabled;
     const issues = enabled ? data.issues : [];
@@ -185,9 +197,9 @@ function createLoanView(actions) {
   function historyRow(loan) {
     const row = node('li', '', 'loan-history-row');
     const dates = node('dl');
+    if (loan.returnedAt) dateField(dates, 'Returned', loan.returnedAt);
     dateField(dates, 'Checked out', loan.checkedOutAt);
     if (loan.dueOn) dateField(dates, loan.overdue && !loan.returnedAt ? 'Due (overdue)' : 'Due', loan.dueOn, true);
-    if (loan.returnedAt) dateField(dates, 'Returned', loan.returnedAt);
     row.append(node('strong', loan.borrower), dates);
     return row;
   }
@@ -332,15 +344,20 @@ function createLoanView(actions) {
     }
   }
 
-  for (const [name, button] of filterButtons) {
-    button.addEventListener('click', () => {
-      filter = name;
-      for (const [option, control] of filterButtons) control.setAttribute('aria-pressed', option === filter);
-      renderList();
-    });
-  }
-  loanSearch.addEventListener('input', renderList);
-  $('loans-refresh').addEventListener('click', () => actions.refresh());
+  filterSelect.addEventListener('change', () => {
+    filter = filters.includes(filterSelect.value) ? filterSelect.value : 'active';
+    renderList();
+  });
+  loanSearch.addEventListener('input', () => {
+    $('loans-search-clear').hidden = !loanSearch.value;
+    renderList();
+  });
+  $('loans-search-clear').addEventListener('click', () => {
+    loanSearch.value = '';
+    $('loans-search-clear').hidden = true;
+    renderList();
+    loanSearch.focus();
+  });
   $('loans-enable').addEventListener('click', () => actions.enable());
   $('loans-connect').addEventListener('click', () => actions.connect());
   newLoan.addEventListener('click', () => openCheckout());
@@ -375,7 +392,7 @@ function createLoanView(actions) {
     draft = null;
     if (dialog.open) dialog.close();
     filter = 'active';
-    for (const [name, button] of filterButtons) button.setAttribute('aria-pressed', name === filter);
+    filterSelect.value = filter;
     loanSearch.value = '';
     form.reset();
     message('loan-form-error', '');

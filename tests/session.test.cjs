@@ -1447,17 +1447,6 @@ test('the page ships a CSP and loads the scanner from the same origin', () => {
   assert.match(html, /src="assets\/js\/vendor\/html5-qrcode\.min\.js/);
 });
 
-test('the library Refresh button reloads the connected catalog', async () => {
-  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
-  const view = await openWindow(shared);
-  assert.equal(view.el('refresh-library').hidden, false);
-  assert.equal(view.el('refresh-library').disabled, false);
-  const before = view.requests.length;
-  await view.handlers['refresh-library:click']();
-  assert.ok(view.requests.length > before);
-  assert.match(view.el('status').textContent, /^Updated at /);
-});
-
 test('the update reload parameter is removed from the address bar', async () => {
   const view = await openWindow(storage(), 200, false, true, {
     locationHref: 'https://example.com/annals/?view=library&_update=123456'
