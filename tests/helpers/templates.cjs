@@ -79,7 +79,7 @@ function installTemplates(getElement) {
     getElement(template.id).content = { cloneNode: () => clone(template) };
   }
   for (const selector of [
-    '#catalog-table', '#check-result', '#check-guidance', '#book-details-copy', '#book-details-edition'
+    '#catalog-table', '#loans-table', '#check-result', '#check-guidance', '#book-details-copy', '#book-details-edition'
   ]) {
     clone(page.querySelector(selector), getElement);
   }

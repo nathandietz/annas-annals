@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { hasPageElement } = require('./helpers/templates.cjs');
+const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 
 test('main navigation includes Loans and the Loans view has a labeled status dropdown', () => {
   assert.ok(hasPageElement('#mode-toggle #mode-loans[aria-controls="loans-view"]'));
@@ -36,6 +36,13 @@ function element(tagName) {
     replaceChildren(...children) { this.children = children; },
     contains(node) { return this === node || this.children.some(child => child.contains(node)); },
     setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    querySelectorAll(selector) {
+      const matches = child => selector.startsWith('[') ? child.getAttribute(selector.slice(1, -1)) !== null : child.tagName === selector;
+      return this.children.flatMap(child => [...(matches(child) ? [child] : []), ...child.querySelectorAll(selector)]);
+    },
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; },
     reset() {},
     showModal() { this.open = true; },
     close() { this.open = false; this.onclose?.(); },
@@ -55,11 +62,18 @@ function fixture({ actions = {}, books = [], loans = [], dateTimeFormat = Intl.D
     return elements.get(id);
   };
   document.getElementById = get;
+  installTemplates(get);
+  const savedSettings = new Map();
   let id = 0;
   const createView = runInNewContext(
-    readFileSync(join(__dirname, '../assets/js/loan-view.js'), 'utf8') + '\ncreateLoanView;',
+    readFileSync(join(__dirname, '../assets/js/table-controls.js'), 'utf8') + '\n' + readFileSync(join(__dirname, '../assets/js/loan-view.js'), 'utf8') + '\ncreateLoanView;',
     {
       document,
+      window: {
+        matchMedia: () => ({ matches: true }), addEventListener() {},
+        getComputedStyle: () => ({ paddingLeft: '12', paddingRight: '12' })
+      },
+      localStorage: { getItem: key => savedSettings.get(key) ?? null, setItem: (key, value) => savedSettings.set(key, value), removeItem: key => savedSettings.delete(key) },
       crypto: { randomUUID: () => 'attempt-' + ++id },
       Intl: { DateTimeFormat: dateTimeFormat },
     },
@@ -72,7 +86,7 @@ function fixture({ actions = {}, books = [], loans = [], dateTimeFormat = Intl.D
     books, book: null, ...overrides,
   };
   view.render(state);
-  return { get, view, state, document };
+  return { get, view, state, document, savedSettings };
 }
 
 const book = id => ({
@@ -223,4 +237,46 @@ test('cached editor controls retain their space while permission and loans refre
   assert.equal(returnButton.textContent, 'Mark returned');
   assert.equal(returnButton.disabled, true);
   assert.equal(returnButton.attributes['data-awaiting'], 'true');
+});
+
+test('desktop loan headers sort in both directions and remain visible for empty filters', () => {
+  const { get } = fixture({ books: [book('first')], loans: [loan('Zoe'), loan('Amy')] });
+  const table = get('loans-table');
+  const header = table.querySelectorAll('[data-sort]')[1];
+  const names = () => get('loans-table-rows').children.map(row => row.children[1].textContent);
+  header.querySelector('button').onclick();
+  assert.deepEqual(names(), ['Amy', 'Zoe']);
+  assert.equal(header.getAttribute('aria-sort'), 'ascending');
+  header.querySelector('button').onclick();
+  assert.deepEqual(names(), ['Zoe', 'Amy']);
+  assert.equal(header.getAttribute('aria-sort'), 'descending');
+  get('loans-filter').value = 'overdue';
+  get('loans-filter').onchange();
+  assert.equal(table.hidden, false);
+  assert.equal(get('loans-table-rows').children.length, 0);
+  assert.equal(table.querySelectorAll('th').length, 5);
+  assert.equal(get('loans-empty').textContent, 'No loans are overdue.');
+});
+
+test('loan column resizing uses the shared keyboard controls and its own saved widths', () => {
+  const { get, savedSettings } = fixture();
+  const table = get('loans-table');
+  const headers = table.querySelectorAll('th');
+  const columns = table.querySelectorAll('col');
+  table.parentElement = { clientWidth: 800 };
+  headers.forEach((header, index) => {
+    columns[index].style = {};
+    header.getBoundingClientRect = () => ({ width: parseFloat(columns[index].style.width) || 160 });
+    const button = header.querySelector('.sort-button');
+    if (button) button.scrollWidth = 60;
+  });
+  const handle = headers[0].querySelector('.column-resize');
+  handle.onkeydown({ key: 'ArrowRight', preventDefault() {} });
+  const widths = JSON.parse(savedSettings.get('annas-annals-loan-column-widths'));
+  assert.equal(widths[0], 172);
+  assert.equal(widths[1], 148);
+  assert.equal(savedSettings.has('annas-annals-column-widths'), false);
+  handle.onkeydown({ key: 'Enter', preventDefault() {} });
+  assert.equal(savedSettings.has('annas-annals-loan-column-widths'), false);
+  assert.equal(columns[0].style.width, '');
 });

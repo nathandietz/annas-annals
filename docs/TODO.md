@@ -4,3 +4,7 @@
 - [ ] Remove the public API key while keeping existing Sheet connections and Google Books lookup. Verify that a new user can connect a private spreadsheet through **Google Drive → Open with → Anna’s Annals** using per-file OAuth access (`drive.file`), then replace Google Picker with that flow. Keep the frontend on GitHub Pages and route Google Books ISBN lookups through a serverless endpoint that validates ISBNs, rate-limits requests, and keeps a Books-only key in a server-side secret. Keep Open Library as a fallback. Revoke the old public key after both replacement flows are live.
 - [ ] Save uploaded book covers in Google Drive for use across devices. Put the catalog spreadsheet and a `Covers` subfolder in a dedicated library folder so sharing the parent grants collaborators access to both. Store each image's Drive file ID in a `cover_file_id` column. Keep the app's per-file OAuth scope (`drive.file`) and verify how collaborators authorize the app to read cover files when they connect a shared catalog. Test Viewer access on the parent folder with Editor access granted directly on the Sheet.
   - Automatic cover lookups made too many Google Books API calls. When persistent covers are available, add an explicit one-time download button for the library or a per-book Google Books cover download action in Edit Book. Save downloaded covers using the same persistent storage as uploaded covers, and fetch from cover providers only when the user requests a download.
+
+## Lower priority
+
+- [ ] Look at re-adding Card view to Library.

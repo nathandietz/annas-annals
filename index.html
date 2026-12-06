@@ -23,7 +23,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,calendar_month,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=lending-14" />
+    <link rel="stylesheet" href="assets/css/style.css?v=lending-21" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
@@ -35,18 +35,23 @@
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=audit-fixes-1" defer></script>
     <script src="assets/js/loans.js?v=lending-1" defer></script>
-    <script src="assets/js/loan-view.js?v=lending-12" defer></script>
-    <script src="assets/js/app.js?v=lending-10" defer></script>
+    <script src="assets/js/table-controls.js?v=lending-21" defer></script>
+    <script src="assets/js/loan-view.js?v=lending-21" defer></script>
+    <script src="assets/js/app.js?v=lending-22" defer></script>
   </head>
   <body>
     <template id="book-row-template">
       <tr class="book-row">
         <td>
-          <div class="book-cover list-cover" aria-hidden="true"></div>
-          <button class="plain-button book-title-button" type="button">
-            Book title
-          </button>
-          <div class="duplicate-reason" hidden></div>
+          <div class="catalog-title">
+            <div class="book-cover list-cover" aria-hidden="true"></div>
+            <div class="catalog-title-text">
+              <button class="plain-button book-title-button" type="button">
+                Book title
+              </button>
+              <div class="duplicate-reason" hidden></div>
+            </div>
+          </div>
         </td>
         <td data-book="author"></td>
         <td data-book="publisher"></td>
@@ -477,36 +482,13 @@
               </search>
               <button
                 id="add"
-                class="plain-button quiet-button catalog-add"
+                class="catalog-add"
                 type="button"
                 aria-label="Add book"
                 title="Add book"
                 hidden
               >
                 <span class="add-symbol" aria-hidden="true"></span>
-              </button>
-            </div>
-            <div
-              id="view-switcher"
-              class="view-switcher"
-              role="group"
-              aria-label="Catalog view"
-              hidden
-            >
-              <button
-                class="plain-button"
-                id="view-card"
-                type="button"
-                aria-pressed="true"
-              >
-                Cards</button
-              ><button
-                class="plain-button"
-                id="view-list"
-                type="button"
-                aria-pressed="false"
-              >
-                List
               </button>
             </div>
           </div>
@@ -701,7 +683,7 @@
               </search>
               <button
                 id="loans-new"
-                class="plain-button quiet-button catalog-add"
+                class="catalog-add"
                 type="button"
                 aria-label="New loan"
                 title="New loan"
@@ -744,6 +726,101 @@
             role="status"
             hidden
           ></p>
+          <div class="loan-table-scroll">
+            <table id="loans-table" aria-label="Loans" hidden>
+              <colgroup>
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" data-sort="title">
+                    <button class="plain-button sort-button" type="button">
+                      <span data-sort-label id="loan-heading-title">Title</span>
+                      <span
+                        class="material-symbol sort-indicator"
+                        aria-hidden="true"
+                        >unfold_more</span
+                      >
+                    </button>
+                    <span
+                      class="column-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      tabindex="0"
+                      aria-label="Resize Title column"
+                      title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
+                    ></span>
+                  </th>
+                  <th scope="col" data-sort="borrower">
+                    <button class="plain-button sort-button" type="button">
+                      <span data-sort-label id="loan-heading-borrower"
+                        >Borrower</span
+                      >
+                      <span
+                        class="material-symbol sort-indicator"
+                        aria-hidden="true"
+                        >unfold_more</span
+                      >
+                    </button>
+                    <span
+                      class="column-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      tabindex="0"
+                      aria-label="Resize Borrower column"
+                      title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
+                    ></span>
+                  </th>
+                  <th scope="col" data-sort="firstDate">
+                    <button class="plain-button sort-button" type="button">
+                      <span data-sort-label id="loan-heading-firstDate"
+                        >Checked out</span
+                      >
+                      <span
+                        class="material-symbol sort-indicator"
+                        aria-hidden="true"
+                        >unfold_more</span
+                      >
+                    </button>
+                    <span
+                      class="column-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      tabindex="0"
+                      aria-label="Resize Checked out column"
+                      title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
+                    ></span>
+                  </th>
+                  <th scope="col" data-sort="secondDate">
+                    <button class="plain-button sort-button" type="button">
+                      <span data-sort-label id="loan-heading-secondDate"
+                        >Due</span
+                      >
+                      <span
+                        class="material-symbol sort-indicator"
+                        aria-hidden="true"
+                        >unfold_more</span
+                      >
+                    </button>
+                    <span
+                      class="column-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      tabindex="0"
+                      aria-label="Resize Due column"
+                      title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
+                    ></span>
+                  </th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="loans-table-rows"></tbody>
+            </table>
+          </div>
           <ul id="loans-list" class="loan-list" aria-label="Loans"></ul>
         </div>
       </section>

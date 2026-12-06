@@ -20,6 +20,22 @@ function createLoanView(actions) {
   const dateFormatters = new Map();
   let draft = null;
   let detailHandler;
+  let sortField = '', sortDirection = 1;
+  const desktop = window.matchMedia('(min-width: 701px)');
+  const table = $('loans-table');
+  const tableControls = createTableControls(table, {
+    storageKey: 'annas-annals-loan-column-widths',
+    onSort({ field, direction }) {
+      sortField = field;
+      sortDirection = direction;
+      renderList();
+    }
+  });
+  desktop.addEventListener?.('change', () => {
+    table.hidden = !desktop.matches || !state.connected || !state.data?.exists;
+    tableControls.restore();
+  });
+
 
   function node(tag, text = '', className = '') {
     const element = document.createElement(tag);
@@ -94,7 +110,19 @@ function createLoanView(actions) {
     return books.length === 1 ? books[0] : null;
   }
 
+  function sortValue(loan) {
+    if (sortField === 'title') return bookMatch(loan)?.title || loan.titleAtCheckout || '';
+    if (sortField === 'firstDate') return filter === 'returned' ? loan.returnedAt : loan.checkedOutAt;
+    if (sortField === 'secondDate') return filter === 'returned' ? loan.checkedOutAt : loan.dueOn;
+    return loan[sortField] || '';
+  }
+
   function compareLoans(a, b) {
+    if (sortField) {
+      const left = sortValue(a).trim(), right = sortValue(b).trim();
+      if (!left || !right) return left ? -1 : right ? 1 : 0;
+      return sortDirection * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+    }
     if (filter === 'returned') return b.returnedAt.localeCompare(a.returnedAt);
     return Number(b.overdue) - Number(a.overdue) ||
       (a.dueOn || '9999-99-99').localeCompare(b.dueOn || '9999-99-99') ||
@@ -139,10 +167,36 @@ function createLoanView(actions) {
     return row;
   }
 
+  function loanTableRow(loan) {
+    const parts = [...loanListRow(loan).children];
+    const row = node('tr');
+    for (const part of parts.slice(0, 2)) {
+      const cell = node('td');
+      cell.append(part);
+      row.append(cell);
+    }
+    const dates = filter === 'returned' ? [loan.returnedAt, loan.checkedOutAt] : [loan.checkedOutAt, loan.dueOn];
+    dates.forEach((value, index) => {
+      const cell = node('td');
+      if (value) {
+        const time = node('time', days(value, filter !== 'returned' && index === 1));
+        time.dateTime = value;
+        cell.append(time);
+      } else cell.textContent = '—';
+      row.append(cell);
+    });
+    const actionsCell = node('td', '', 'list-actions');
+    if (parts[3]) actionsCell.append(parts[3]);
+    row.append(actionsCell);
+    return row;
+  }
+
   function renderList() {
     const list = $('loans-list');
+    table.hidden = !desktop.matches || !state.connected || !state.data?.exists;
     if (!state.connected || !state.data?.exists) {
       list.replaceChildren();
+      $('loans-table-rows').replaceChildren();
       message('loans-empty', '');
       return;
     }
@@ -151,9 +205,14 @@ function createLoanView(actions) {
       if (filter === 'overdue' && !loan.overdue) return false;
       return matches(loanSearch.value, [bookMatch(loan)?.title || loan.titleAtCheckout, loan.borrower]);
     }).sort(compareLoans);
+    $('loan-heading-firstDate').textContent = filter === 'returned' ? 'Returned' : 'Checked out';
+    $('loan-heading-secondDate').textContent = filter === 'returned' ? 'Checked out' : 'Due';
+    tableControls.updateSort(sortField, sortDirection);
     const previousFocus = document.activeElement;
-    const restoreFocus = previousFocus && list.contains(previousFocus);
+    const restoreFocus = previousFocus && (list.contains(previousFocus) || $('loans-table-rows').contains(previousFocus));
     list.replaceChildren(...found.map(loanListRow));
+    $('loans-table-rows').replaceChildren(...found.map(loanTableRow));
+    tableControls.restore();
     if (restoreFocus) filterSelect.focus();
     message('loans-empty', found.length ? '' : loanSearch.value.trim() ? 'No loans match your search.' : {
       active: 'No copies are on loan.',
@@ -385,6 +444,8 @@ function createLoanView(actions) {
     draft = null;
     if (dialog.open) dialog.close();
     filter = 'active';
+    sortField = '';
+    sortDirection = 1;
     filterSelect.value = filter;
     loanSearch.value = '';
     form.reset();

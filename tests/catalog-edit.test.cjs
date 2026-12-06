@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = true, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -42,12 +42,12 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
       hasOpenLoan: (data, bookId) => data.blockedBookIds.has(bookId)
     }
   });
-  for (const script of ['book-lookup.js', 'app.js']) {
+  for (const script of ['book-lookup.js', 'table-controls.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
-  const card = element('books').children[0];
-  const edit = card.children.find(child => child.classList.contains('book-actions')).children.find(child => child.className.includes('book-edit'));
+  const card = element(mobile ? 'books' : 'catalog-rows').children[0];
+  const edit = card.querySelector('[data-edit-book]');
   assert.ok(edit);
   if (autoOpen) edit.onclick({ stopPropagation() {} });
   return { handlers, form, requests, element, edit, runGraceTimer: () => graceTimer?.(), runCopyFeedbackTimer: () => copyFeedbackTimer?.(), resolveLookup, resolveGoogle, changeRow: value => { row = value; }, swapHeaders };
@@ -361,8 +361,7 @@ test('the page contains the fixed catalog, scan result, and book detail controls
 
 test('catalog list binds HTML template fields, sort controls, and literal titles', async () => {
   const title = '<em>Original</em>';
-  const f = await fixture({ initialRow: ['id-1', '9780306406157', title, 'Author'] });
-  f.handlers['view-list:click']();
+  const f = await fixture({ mobile: false, initialRow: ['id-1', '9780306406157', title, 'Author'] });
 
   const table = () => f.element('catalog-table');
   const titleHeader = () => table().querySelector('[data-sort]');
@@ -386,6 +385,7 @@ test('catalog list binds HTML template fields, sort controls, and literal titles
 
 test('book details use a Library label and readable language without changing the saved language code', async () => {
   const f = await fixture({ initialRow: ['id-1', '9780306406157', 'Original', 'Author', 'en', '', '2026-01-01'] });
+  f.handlers['mode-library:click']();
   f.element('books').children[0].onclick();
   assert.equal(f.element('close-editor').textContent, '‹ Library');
   assert.deepEqual(f.element('book-details-edition').children.filter(row => !row.hidden).map(row => row.children[1].textContent), ['English', '9780306406157']);
@@ -401,13 +401,12 @@ test('a saved download preference does not trigger cover requests in the catalog
   book.onclick();
   f.handlers['edit-from-details:click']();
   await f.handlers['add:click']();
-  f.handlers['view-list:click']();
   f.handlers['mode-scan:click']();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.requests.filter(({ url }) => url.includes('googleapis.com/books/') || url.includes('covers.openlibrary.org')).length, 0);
 });
 
-test('the fallback preference controls the local thumbnails in cards, list, and details', async () => {
+test('the fallback preference controls mobile list thumbnails and details', async () => {
   const f = await fixture();
   const cardCover = () => f.element('books').children[0].children[0].children[0];
   assert.equal(cardCover().classList.contains('book-cover'), true);
@@ -421,15 +420,10 @@ test('the fallback preference controls the local thumbnails in cards, list, and 
   assert.equal(f.element('book-options').hidden, false);
   f.handlers['cancel-edit:click']();
 
-  f.handlers['view-list:click']();
-  const listCover = () => f.element('catalog-rows').children[0].children[0].children[0];
-  assert.equal(listCover().classList.contains('book-cover'), true);
-  assert.equal(listCover().hidden, false);
   f.element('show-fallback-covers').checked = false;
   f.handlers['show-fallback-covers:change']();
   assert.equal(f.element('book-cover-panel').hidden, true);
-  assert.equal(listCover().hidden, true);
-  f.handlers['view-card:click']();
+
   assert.equal(cardCover().hidden, true);
 });
 

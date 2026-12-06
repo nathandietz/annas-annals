@@ -47,7 +47,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
     Object.assign(context, { google, gapi });
   }
-  for (const script of ['csv.js', 'book-lookup.js', 'app.js']) {
+  for (const script of ['csv.js', 'book-lookup.js', 'table-controls.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -802,7 +802,7 @@ test('desktop reload keeps editor controls in place while access is verified onc
 });
 
 test('desktop catalog keeps cached edit buttons in place until Drive confirms access', async () => {
-  for (const [mode, container] of [['card', 'books'], ['list', 'catalog-rows']]) {
+  for (const [mode, container] of [['card', 'catalog-rows'], ['list', 'catalog-rows']]) {
     for (const cachedAccess of [true, false]) {
       const editable = mode === 'card';
       const shared = storage({
@@ -1347,6 +1347,9 @@ test('a brand-new user can create a library without an existing Sheet', async ()
   assert.equal(view.el('connect').hidden, true);
   assert.match(view.el('library-link').href, /spreadsheets\/d\/created-sheet\/edit$/);
   assert.equal(view.el('status').textContent, 'New library created.');
+  assert.equal(view.el('show-loans').checked, false);
+  assert.equal(view.el('mode-loans').hidden, true);
+  assert.equal(shared.getItem('annas-annals-show-loans'), 'false');
   const creation = view.requests.find(request => request.options?.method === 'POST' && request.url.endsWith('/v4/spreadsheets'));
   assert.ok(creation, 'the spreadsheet creation request was sent');
   assert.equal(JSON.parse(creation.options.body).properties.title, 'Fresh library');
