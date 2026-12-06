@@ -13,6 +13,7 @@ test('main navigation includes Loans and the Loans view has a labeled status dro
     assert.ok(hasPageElement(`#loans-filter option[value="${filter}"]`));
   }
   assert.ok(hasPageElement('#loans-view .catalog-search .search-wrap #loans-search'));
+  assert.ok(hasPageElement('#loans-list.loan-list'));
 });
 
 test('checkout dialog exposes labeled copy search, borrower and due date fields', () => {
@@ -89,7 +90,7 @@ test('the active view puts overdue and dated loans ahead of undated loans', () =
     loan('Undated'), loan('Soon', '2026-12-07'), loan('Past', '2026-12-04', { overdue: true }),
     loan('Returned borrower', '', { returnedAt: '2026-12-01T17:00:00.000Z' }),
   ] });
-  assert.deepEqual(get('loans-list').children.map(row => row.children[0].children[1].children.at(-2).textContent.trim()), ['Past', 'Soon', 'Undated']);
+  assert.deepEqual(get('loans-list').children.map(row => row.children[1].textContent.trim()), ['Past', 'Soon', 'Undated']);
   get('loans-filter').value = 'returned';
   get('loans-filter').onchange();
   assert.match(get('loans-list').textContent, /Returned borrower/);
@@ -202,4 +203,24 @@ test('returning from book details restores focus to the loan action', async () =
   await action.onclick();
   assert.equal(f.document.activeElement, action);
   assert.equal(action.textContent, 'New loan');
+});
+
+test('background refresh keeps cached loans visible without a loading message', () => {
+  const { get } = fixture({ loading: true, books: [book('first')], loans: [loan('Reader')] });
+  assert.equal(get('loans-status').hidden, true);
+  assert.match(get('loans-list').textContent, /Reader/);
+});
+
+test('cached editor controls retain their space while permission and loans refresh', () => {
+  const { get } = fixture({
+    canEdit: false, showEditingControls: true, checkingEditAccess: true, loading: true,
+    books: [book('first')], loans: [loan('Reader')],
+  });
+  assert.equal(get('loans-new').hidden, false);
+  assert.equal(get('loans-new').disabled, true);
+  assert.equal(get('loans-new').attributes['data-awaiting'], 'true');
+  const returnButton = get('loans-list').children[0].children[3];
+  assert.equal(returnButton.textContent, 'Mark returned');
+  assert.equal(returnButton.disabled, true);
+  assert.equal(returnButton.attributes['data-awaiting'], 'true');
 });

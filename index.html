@@ -23,7 +23,7 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,calendar_month,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=lending-7" />
+    <link rel="stylesheet" href="assets/css/style.css?v=lending-13" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
@@ -35,8 +35,8 @@
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=audit-fixes-1" defer></script>
     <script src="assets/js/loans.js?v=lending-1" defer></script>
-    <script src="assets/js/loan-view.js?v=lending-7" defer></script>
-    <script src="assets/js/app.js?v=lending-7" defer></script>
+    <script src="assets/js/loan-view.js?v=lending-12" defer></script>
+    <script src="assets/js/app.js?v=lending-10" defer></script>
   </head>
   <body>
     <template id="book-row-template">
@@ -195,6 +195,7 @@
         <nav
           id="mode-toggle"
           class="mode-toggle control-group"
+          data-initializing="true"
           aria-label="Main view"
         >
           <button
@@ -743,11 +744,7 @@
             role="status"
             hidden
           ></p>
-          <ul
-            id="loans-list"
-            class="books catalog-list"
-            aria-label="Loans"
-          ></ul>
+          <ul id="loans-list" class="loan-list" aria-label="Loans"></ul>
         </div>
       </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
@@ -757,10 +754,11 @@
           aria-labelledby="app-title"
         >
           <h3 id="app-title">App</h3>
-          <p class="hint">Check for updates and reload the app.</p>
-          <button id="update-app" class="secondary" type="button">
-            Update app
-          </button>
+          <div class="settings-action-row action-group">
+            <button id="update-app" class="secondary" type="button">
+              Update app
+            </button>
+          </div>
         </section>
         <section
           id="settings-library-connection"
@@ -803,6 +801,16 @@
             selection when reconnecting.
           </p>
           <p id="settings-connect-status" class="hint" role="status" hidden></p>
+        </section>
+        <section
+          class="section-divider settings-group"
+          aria-labelledby="loans-setting-title"
+        >
+          <h3 id="loans-setting-title">Loan features</h3>
+          <label class="small-text settings-switch control-group">
+            <strong>Show loan features</strong>
+            <input id="show-loans" type="checkbox" role="switch" />
+          </label>
         </section>
         <section
           class="section-divider settings-group"

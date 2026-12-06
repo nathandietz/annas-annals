@@ -67,6 +67,7 @@
   const rememberAccountKey = 'annas-annals-remember-google-account';
   const reconnectAccountKey = 'annas-annals-google-reconnect-account';
   const cacheKey = 'annas-annals-catalog-snapshot';
+  const loanCacheKey = 'annas-annals-loans-snapshot';
   const editAccessKey = 'annas-annals-edit-access';
   let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = 16;
   const writesBlocked = () => busy || creatingLibrary;
@@ -78,6 +79,12 @@
   let sessionExpiresAt, sessionExpiryTimer;
   let sessionExpired = false;
   const expiredSessionMessage = 'Google authorization expired. Reconnect to your library.';
+  const loansEnabledKey = 'annas-annals-show-loans';
+  let loansEnabled = true;
+  try { loansEnabled = localStorage.getItem(loansEnabledKey) !== 'false'; } catch {}
+  $('show-loans').checked = loansEnabled;
+  $('mode-loans').hidden = !loansEnabled;
+  $('mode-toggle').classList.toggle('loans-disabled', !loansEnabled);
   const fallbackCoverStorageKey = 'annas-annals-show-fallback-covers';
   let showFallbackCovers = true;
   try { showFallbackCovers = localStorage.getItem(fallbackCoverStorageKey) !== 'false'; } catch {}
@@ -99,6 +106,7 @@
   let mainView = compactLayout?.matches ? 'scan' : 'library', libraryConnected = false, canEdit = false, checkSequence = 0;
   let showEditingTools = false;
   let keepBookEditVisible = false;
+  let checkingEditAccess = true;
   try { const savedMainView = localStorage.getItem('annas-annals-main-view'); if (['scan', 'library', 'loans', 'settings'].includes(savedMainView)) mainView = savedMainView; } catch {}
   let lendingTarget, lendingMetadata, lendingData = null, lendingRead, lendingWrite;
   let lendingError = '', lendingNotice = '';
@@ -256,11 +264,12 @@
     connectionAttempt++;
     reconnecting = false;
     canEdit = false;
+    checkingEditAccess = true;
     clearTimeout(sessionExpiryTimer);
     sessionExpiresAt = undefined;
     if (expired || !rememberedSheet) setSessionExpired(expired);
     try { if (removeSavedSession) localStorage.removeItem(sessionKey); } catch {}
-    try { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem(editAccessKey); } catch {}
+    try { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem(loanCacheKey); sessionStorage.removeItem(editAccessKey); } catch {}
     token = '';
     sheetId = '';
     books = [];
@@ -426,6 +435,26 @@
       lendingError = '';
     }
     lendingMetadata = metadata;
+    if (!lendingData) restoreLendingSnapshot();
+  }
+
+  function restoreLendingSnapshot() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(loanCacheKey) || 'null');
+      if (saved?.sheetId !== sheetId || !saved.metadata || !saved.data) return;
+      if (lendingMetadata && (saved.metadata.sheetId !== lendingMetadata.sheetId || saved.metadata.timeZone !== lendingMetadata.timeZone)) return;
+      const { data } = saved;
+      if (typeof data.exists !== 'boolean' || !Array.isArray(data.loans) || !Array.isArray(data.issues) || !Array.isArray(data.blockedBookIds) || typeof data.timeZone !== 'string') return;
+      const fields = ['id', 'bookId', 'borrower', 'checkedOutAt', 'dueOn', 'returnedAt', 'titleAtCheckout'];
+      if (!data.loans.every(loan => loan && fields.every(field => typeof loan[field] === 'string'))) return;
+      const byBook = new Map();
+      for (const loan of data.loans) {
+        if (!byBook.has(loan.bookId)) byBook.set(loan.bookId, []);
+        byBook.get(loan.bookId).push(loan);
+      }
+      lendingMetadata = saved.metadata;
+      lendingData = { ...data, byBook, blockedBookIds: new Set(data.blockedBookIds) };
+    } catch {}
   }
 
   function resetLending() {
@@ -437,16 +466,24 @@
   }
 
   function lendingIsVisible() {
-    return mainView === 'loans' || ($('editor').open && !editMode);
+    return loansEnabled && (mainView === 'loans' || ($('editor').open && !editMode));
   }
 
   function renderLending() {
+    $('show-loans').disabled = writesBlocked();
     const connected = libraryConnected && Boolean(sheetId && token);
+    let showEditingControls = canEdit;
+    if (checkingEditAccess && connected) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(editAccessKey) || 'null');
+        showEditingControls ||= saved?.sheetId === sheetId && saved.canEdit === true;
+      } catch {}
+    }
     loansView.render({
-      visible: mainView === 'loans', connected, canEdit, showFallbackCovers, busy: writesBlocked(),
+      visible: loansEnabled && mainView === 'loans', connected, canEdit, showEditingControls, checkingEditAccess, showFallbackCovers, busy: writesBlocked(),
       loading: Boolean(lendingRead) || (connected && !lendingMetadata && !lendingError),
       data: lendingData, error: lendingError, notice: lendingNotice, books,
-      book: connected && $('editor').open && !editMode ? editingBook : null
+      book: loansEnabled && connected && $('editor').open && !editMode ? editingBook : null
     });
   }
 
@@ -458,7 +495,7 @@
   }
 
   function loadLending({ replace = false } = {}) {
-    if (!libraryConnected || !lendingMetadata || !isLendingTargetCurrent(lendingTarget)) return;
+    if (!loansEnabled || !libraryConnected || !lendingMetadata || !isLendingTargetCurrent(lendingTarget)) return;
     if (lendingRead && !replace) return lendingRead.promise;
     const target = lendingTarget;
     const request = {};
@@ -468,7 +505,15 @@
     request.promise = (async () => {
       try {
         const data = await loanSheet.read(lendingApi(target), lendingMetadata);
-        if (lendingRead === request && isLendingTargetCurrent(target)) lendingData = data;
+        if (lendingRead === request && isLendingTargetCurrent(target)) {
+          lendingData = data;
+          try {
+            sessionStorage.setItem(loanCacheKey, JSON.stringify({
+              sheetId, metadata: lendingMetadata,
+              data: { ...data, byBook: undefined, blockedBookIds: [...(data.blockedBookIds || [])] }
+            }));
+          } catch {}
+        }
       } catch (error) {
         if (lendingRead === request && isLendingTargetCurrent(target)) lendingError = message(error);
       } finally {
@@ -483,10 +528,11 @@
 
   async function changeLending(action, confirmation, rejectFailure = false) {
     const target = lendingTarget;
-    if (!libraryConnected || !canEdit || writesBlocked() || !lendingMetadata || !isLendingTargetCurrent(target)) {
+    if (!loansEnabled || !libraryConnected || !canEdit || writesBlocked() || !lendingMetadata || !isLendingTargetCurrent(target)) {
       if (rejectFailure) throw new Error('Lending is unavailable. Refresh the library and try again.');
       return;
     }
+    try { sessionStorage.removeItem(loanCacheKey); } catch {}
     const operation = {};
     lendingWrite = operation;
     busy = true;
@@ -904,6 +950,20 @@
   }
   $('library-sort').addEventListener('change', renderCatalog);
   compactLayout?.addEventListener?.('change', renderCatalog);
+  $('show-loans').addEventListener('change', () => {
+    if (writesBlocked()) { $('show-loans').checked = loansEnabled; return; }
+    loansEnabled = $('show-loans').checked;
+    try { localStorage.setItem(loansEnabledKey, String(loansEnabled)); } catch {}
+    $('mode-loans').hidden = !loansEnabled;
+    $('mode-toggle').classList.toggle('loans-disabled', !loansEnabled);
+    if (!loansEnabled) {
+      lendingRead = undefined;
+      loansView.reset();
+      if (mainView === 'loans') setMainView('library');
+    }
+    renderLending();
+    if (loansEnabled && lendingIsVisible()) loadLending();
+  });
   $('show-fallback-covers').addEventListener('change', () => {
     showFallbackCovers = $('show-fallback-covers').checked;
     renderLending();
@@ -953,11 +1013,12 @@
     } catch {}
     // Keep the saved layout while Drive verifies editing access for this session.
     canEdit = false;
+    checkingEditAccess = true;
     keepBookEditVisible = cachedAccess === true;
     updateCatalogEditButtons();
     addBookButton.disabled = true;
     addBookButton.hidden = cachedAccess === false;
-    addBookButton.classList.toggle('awaiting-edit-access', cachedAccess === undefined);
+    addBookButton.classList.toggle('awaiting-edit-access', cachedAccess !== false);
     updateCheckActions();
     importButton.disabled = true;
     importButton.classList.toggle('awaiting-edit-access', cachedAccess !== false);
@@ -980,7 +1041,9 @@
       if (sheetId === currentSheet && token === currentToken) status('Could not check editing access. You can still browse and scan.');
     } finally {
       if (sheetId === currentSheet && token === currentToken) {
+        checkingEditAccess = false;
         keepBookEditVisible = false;
+        renderLending();
         updateCatalogEditButtons();
         importButton.classList.remove('awaiting-edit-access');
         importButton.disabled = !canEdit;
@@ -993,6 +1056,7 @@
 
   // Main navigation
   function setMainView(view) {
+    if (view === 'loans' && !loansEnabled) view = 'library';
     const previousView = mainView;
     mainView = view;
     if (previousView === 'settings' && view !== 'settings' && !updateAppButton.disabled && appUpdateFeedback.textContent) {
@@ -1005,6 +1069,11 @@
     $('loans-view').hidden = view !== 'loans';
     $('settings-dialog').hidden = view !== 'settings';
     for (const name of ['scan', 'library', 'loans', 'settings']) $(name === 'settings' ? 'settings-open' : 'mode-' + name).setAttribute('aria-pressed', String(name === view));
+    const navigation = $('mode-toggle');
+    navigation.removeAttribute('data-initializing');
+    if (!navigation.classList.contains('navigation-ready')) {
+      window.requestAnimationFrame?.(() => window.requestAnimationFrame(() => navigation.classList.add('navigation-ready')));
+    }
     if (view !== 'scan') {
       resetOwnershipCheck();
       checkScanner.stop?.().catch(() => {});
@@ -1517,7 +1586,7 @@
   }
   function useGoogleSession(session) {
     activateSession(session);
-    try { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem(editAccessKey); } catch {}
+    try { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem(loanCacheKey); sessionStorage.removeItem(editAccessKey); } catch {}
     try { localStorage.setItem(sessionKey, JSON.stringify(session)); } catch {}
   }
   function resetLibraryViewState() {
@@ -1731,6 +1800,8 @@
       if (snapshot?.sheetId === sheetId && Array.isArray(snapshot.books) && snapshot.books.every(book => headers.every(key => typeof book[key] === 'string')) && Number.isFinite(snapshot.updatedAt) && Array.isArray(snapshot.sheetHeaders)) {
         sheetHeaders = readHeaders(snapshot.sheetHeaders); headerFrozen = snapshot.headerFrozen === true; libraryWidth = sheetHeaders.length;
         books = snapshot.books;
+        lendingTarget = { id: sheetId, accessToken: token };
+        restoreLendingSnapshot();
         updateLibraryCount();
         setLibraryLinkLabel(snapshot.title);
         if (!rememberedSheetName) rememberSheet(sheetId, snapshot.title);

@@ -22,11 +22,11 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
   let generatedId = 0;
   const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
-  const lending = { state: null, actions: null, reads: [], resets: 0 };
+  const lending = { states: [], state: null, actions: null, reads: [], resets: 0 };
   Object.assign(context, {
     createLoanView: actions => {
       lending.actions = actions;
-      return { render: state => { lending.state = state; }, reset: () => { lending.resets++; } };
+      return { render: state => { lending.state = state; lending.states.push(state); }, reset: () => { lending.resets++; } };
     },
     loanSheet: {
       definition: () => ({ properties: { title: 'Loans' } }),
@@ -75,6 +75,49 @@ test('a Books-only library opens Loans without making a sheet write', async () =
   assert.equal(view.lending.checkout.loan.bookId, 'copy-1');
   await view.lending.actions.returnLoan({ id: 'checkout-1', bookId: 'copy-1' });
   assert.equal(view.lending.returned.loan.id, 'checkout-1');
+});
+
+test('Loans restores its tab snapshot before the fresh catalog finishes loading', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const tabStorage = storage();
+  await openWindow(shared, 200, false, true, { tabStorage });
+  shared.setItem('annas-annals-main-view', 'loans');
+  const savedLoan = { id: 'loan-1', bookId: 'copy-1', borrower: 'Reader', checkedOutAt: '2026-12-01T12:00:00Z', dueOn: '', returnedAt: '', titleAtCheckout: 'Book', overdue: false };
+  tabStorage.setItem('annas-annals-loans-snapshot', JSON.stringify({
+    sheetId: 'sheet', metadata: { sheetId: 42, timeZone: 'UTC' },
+    data: { exists: true, loans: [savedLoan], issues: [], blockedBookIds: [], timeZone: 'UTC' }
+  }));
+  const view = await openWindow(shared, 200, false, true, { tabStorage, refreshDelay() {} });
+  const firstConnected = view.lending.states.find(state => state.connected);
+  assert.equal(firstConnected.data.loans[0].borrower, 'Reader');
+  assert.equal(firstConnected.data.byBook.get('copy-1')[0].id, 'loan-1');
+  view.handlers['expire-session:click']();
+  assert.equal(tabStorage.getItem('annas-annals-loans-snapshot'), null);
+});
+
+test('the Loans setting hides lending, persists across reloads, and never writes to Sheets', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared);
+  view.handlers['settings-open:click']();
+  const before = view.requests.length;
+  view.el('show-loans').checked = false;
+  view.handlers['show-loans:change']();
+  assert.equal(view.requests.length, before);
+  assert.equal(view.el('mode-loans').hidden, true);
+  assert.equal(view.el('mode-toggle').classList.contains('loans-disabled'), true);
+  assert.equal(view.lending.state.book, null);
+  view.handlers['mode-loans:click']();
+  assert.equal(view.el('loans-view').hidden, true);
+  assert.equal(view.el('library').hidden, false);
+  assert.equal(view.lending.reads.length, 0);
+  const reloaded = await openWindow(shared);
+  assert.equal(reloaded.el('show-loans').checked, false);
+  assert.equal(reloaded.el('mode-loans').hidden, true);
+  const reloadRequests = reloaded.requests.length;
+  reloaded.el('show-loans').checked = true;
+  reloaded.handlers['show-loans:change']();
+  assert.equal(reloaded.el('mode-loans').hidden, false);
+  assert.equal(reloaded.requests.length, reloadRequests);
 });
 
 test('viewers can open Loans and cannot send lending writes', async () => {
@@ -736,6 +779,9 @@ test('desktop reload keeps editor controls in place while access is verified onc
     assert.equal(view.el(id).disabled, true, id);
   }
   assert.equal(view.el('import-open').classList.contains('awaiting-edit-access'), true);
+  assert.equal(view.el('add').classList.contains('awaiting-edit-access'), true);
+  assert.equal(view.lending.state.showEditingControls, true);
+  assert.equal(view.lending.state.canEdit, false);
   let importOpened = false;
   view.el('import-dialog').showModal = () => { importOpened = true; };
   view.handlers['import-open:click']();

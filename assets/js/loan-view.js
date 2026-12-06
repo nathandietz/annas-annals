@@ -102,17 +102,14 @@ function createLoanView(actions) {
   }
 
   function loanListRow(loan) {
-    const row = node('li', '', 'book loan-row');
+    const row = node('li', '', 'loan-row');
     const book = bookMatch(loan);
-    const title = node('div', '', 'book-details');
+    const title = node('div');
     if (book) {
-      const open = node('button', bookLabel(book), 'plain-button book-title-button');
+      const open = node('button', bookLabel(book), 'plain-button loan-title-link');
       open.type = 'button';
       open.addEventListener('click', () => actions.openBook(book));
-      const heading = node('h3');
-      heading.append(open);
-      title.append(heading);
-      if (book.author) title.append(node('p', book.author, 'muted'));
+      title.append(open);
     } else {
       title.append(node('p', loan.titleAtCheckout || 'Unknown book', 'semibold'));
       title.append(node('p', booksById.has(loan.bookId) ? 'Duplicate catalog ID' : 'Catalog copy missing', 'muted'));
@@ -129,17 +126,12 @@ function createLoanView(actions) {
       dateField(dates, loan.overdue ? 'Due (overdue)' : 'Due', loan.dueOn, true);
       if (loan.overdue) dates.className = 'loan-warning';
     }
-    title.append(node('p', loan.borrower), dates);
-    const content = node('div', '', 'book-content');
-    const cover = node('div', '', 'book-cover card-cover');
-    cover.setAttribute('aria-hidden', 'true');
-    cover.hidden = state.showFallbackCovers === false;
-    content.append(cover, title);
-    row.append(content);
-    if (state.canEdit && !loan.returnedAt) {
+    row.append(title, node('p', loan.borrower), dates);
+    if ((state.showEditingControls ?? state.canEdit) && !loan.returnedAt) {
       const button = node('button', 'Mark returned', 'secondary loan-return');
       button.type = 'button';
-      button.disabled = Boolean(state.busy || state.loading || state.error);
+      button.disabled = Boolean(!state.canEdit || state.busy || state.loading || state.error);
+      button.setAttribute('data-awaiting', String(Boolean(state.checkingEditAccess || state.loading)));
       button.setAttribute('aria-label', 'Mark returned: ' + (book?.title || loan.titleAtCheckout || 'Unknown book') + ', borrowed by ' + loan.borrower);
       button.addEventListener('click', () => actions.returnLoan(loan));
       row.append(button);
@@ -174,7 +166,7 @@ function createLoanView(actions) {
     const { connected, canEdit, busy, loading, error, data, notice } = state;
     const enabled = Boolean(connected && data?.exists);
     const waiting = Boolean(busy || loading);
-    const status = error || notice || (loading ? 'Loading loans…' : '');
+    const status = error || notice || (loading && !data ? 'Loading loans…' : '');
     message('loans-status', connected ? status : '');
     const setup = !connected || Boolean(data && !data.exists && !error);
     $('loans-setup').hidden = !setup;
@@ -186,7 +178,8 @@ function createLoanView(actions) {
     loanSearch.disabled = !enabled;
     filterSelect.disabled = !enabled;
     $('loans-search-clear').hidden = !loanSearch.value;
-    showButton(newLoan, enabled && canEdit, waiting || Boolean(error));
+    showButton(newLoan, enabled && (state.showEditingControls ?? canEdit), !canEdit || waiting || Boolean(error));
+    newLoan.setAttribute('data-awaiting', String(Boolean(state.checkingEditAccess || loading)));
     $('loans-results').hidden = !enabled;
     const issues = enabled ? data.issues : [];
     $('loans-issues').hidden = !issues.length;
