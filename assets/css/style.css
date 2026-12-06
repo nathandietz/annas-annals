@@ -797,6 +797,11 @@ button.secondary, #save:disabled {
 .loan-copy-option small { display: block; margin-top: 3px; font-weight: 400; }
 #loan-copy-search, #loan-borrower, #loan-due-on { font-size: 16px; min-height: var(--tap-size); }
 
+#loan-due-on {
+  appearance: none; min-width: 0; max-width: 100%;
+  width: 100%; box-sizing: border-box;
+}
+
 @media (width <= 350px) {
   #loan-dialog { padding: 16px; }
 }
