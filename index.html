@@ -20,10 +20,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,calendar_month,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=audit-fixes-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=lending-1" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
@@ -34,7 +34,9 @@
     <script src="assets/js/csv.js?v=audit-fixes-1" defer></script>
     <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
     <script src="assets/js/book-lookup.js?v=audit-fixes-1" defer></script>
-    <script src="assets/js/app.js?v=audit-fixes-2" defer></script>
+    <script src="assets/js/loans.js?v=lending-1" defer></script>
+    <script src="assets/js/loan-view.js?v=lending-1" defer></script>
+    <script src="assets/js/app.js?v=lending-1" defer></script>
   </head>
   <body>
     <template id="book-row-template">
@@ -211,6 +213,17 @@
           >
             <span class="material-symbol" aria-hidden="true">book_2</span
             >Library
+          </button>
+          <button
+            class="muted plain-button control-group"
+            id="mode-loans"
+            type="button"
+            aria-controls="loans-view"
+          >
+            <span class="material-symbol" aria-hidden="true"
+              >calendar_month</span
+            >
+            Loans
           </button>
           <button
             class="muted plain-button control-group"
@@ -652,6 +665,82 @@
           </table>
         </div>
       </section>
+      <section id="loans-view" aria-labelledby="loans-title" hidden>
+        <div class="loans-heading">
+          <h2 id="loans-title" class="semibold page-title">Loans</h2>
+          <div class="action-group loans-actions">
+            <button id="loans-refresh" class="secondary" type="button" hidden>
+              Refresh
+            </button>
+            <button id="loans-new" type="button" hidden>New loan</button>
+          </div>
+        </div>
+        <p id="loans-status" role="status" hidden></p>
+        <div id="loans-setup" class="panel loans-setup" hidden>
+          <p id="loans-setup-message"></p>
+          <button id="loans-connect" type="button" hidden>
+            Connect Google Drive
+          </button>
+          <button id="loans-enable" type="button" hidden>Enable lending</button>
+        </div>
+        <section
+          id="loans-issues"
+          class="panel loans-setup loan-issues"
+          aria-labelledby="loans-issues-title"
+          hidden
+        >
+          <h3 id="loans-issues-title">Review these rows in the Loans sheet</h3>
+          <ul id="loans-issue-list"></ul>
+        </section>
+        <div id="loans-results" hidden>
+          <div class="loans-toolbar">
+            <div
+              class="control-group loan-filters"
+              role="group"
+              aria-label="Show loans"
+            >
+              <button
+                id="loans-filter-active"
+                class="plain-button"
+                data-loan-filter="active"
+                type="button"
+                aria-pressed="true"
+              >
+                Active
+              </button>
+              <button
+                id="loans-filter-overdue"
+                class="plain-button"
+                data-loan-filter="overdue"
+                type="button"
+                aria-pressed="false"
+              >
+                Overdue
+              </button>
+              <button
+                id="loans-filter-returned"
+                class="plain-button"
+                data-loan-filter="returned"
+                type="button"
+                aria-pressed="false"
+              >
+                Returned
+              </button>
+            </div>
+            <label>
+              Search by title or borrower
+              <input id="loans-search" type="search" />
+            </label>
+          </div>
+          <p
+            id="loans-empty"
+            class="panel loans-setup muted"
+            role="status"
+            hidden
+          ></p>
+          <ul id="loans-list" class="loan-list" aria-label="Loans"></ul>
+        </div>
+      </section>
       <section id="settings-dialog" aria-labelledby="settings-title" hidden>
         <h2 id="settings-title" class="semibold page-title">Settings</h2>
         <section
@@ -932,6 +1021,34 @@
                   </div>
                 </dl>
               </section>
+              <section
+                id="book-lending"
+                class="section-divider book-detail-section"
+                aria-labelledby="book-lending-heading"
+                hidden
+              >
+                <div class="book-lending-summary">
+                  <div>
+                    <h3 id="book-lending-heading">Lending</h3>
+                    <p id="book-lending-status" role="status"></p>
+                  </div>
+                  <button
+                    id="book-lending-action"
+                    class="secondary"
+                    type="button"
+                    hidden
+                  ></button>
+                </div>
+                <p id="book-loan-notice" role="status" hidden></p>
+                <h4>Lending history</h4>
+                <p id="book-lending-empty" class="muted" hidden>
+                  No loans recorded for this copy.
+                </p>
+                <ul
+                  id="book-lending-history"
+                  class="loan-list loan-history"
+                ></ul>
+              </section>
             </div>
             <div id="book-editor-fields">
               <details
@@ -1031,6 +1148,40 @@
                 </button>
               </details>
             </div>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="loan-dialog" aria-labelledby="loan-dialog-title">
+        <h2 id="loan-dialog-title">New loan</h2>
+        <form id="loan-form">
+          <p id="loan-copy-selected" class="loan-copy-selected" hidden></p>
+          <div id="loan-copy-picker">
+            <label>
+              Find an available copy by title, author, or ISBN
+              <input id="loan-copy-search" type="search" />
+            </label>
+            <p id="loan-copy-empty" class="muted" role="status" hidden></p>
+            <div
+              id="loan-copy-list"
+              class="loan-copy-list"
+              role="group"
+              aria-label="Available copies"
+            ></div>
+          </div>
+          <label>
+            Borrower name
+            <input id="loan-borrower" name="borrower" type="text" required />
+          </label>
+          <label>
+            Due date (optional)
+            <input id="loan-due-on" name="due_on" type="date" />
+          </label>
+          <p id="loan-form-error" class="loan-warning" role="alert" hidden></p>
+          <div class="dialog-actions action-group">
+            <button id="loan-cancel" class="secondary" type="button">
+              Cancel
+            </button>
+            <button id="loan-submit" type="submit">Check out</button>
           </div>
         </form>
       </dialog>

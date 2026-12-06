@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true, autoOpen = true } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = false, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -34,6 +34,14 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
   const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0, gridProperties: { columnCount } } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
+  Object.assign(context, {
+    createLoanView: () => ({ render() {}, reset() {} }),
+    loanSheet: {
+      getMetadata: async () => ({ sheetId: openLoanFor ? 1 : null, timeZone: 'UTC' }),
+      read: async () => ({ blockedBookIds: new Set(openLoanFor ? [openLoanFor] : []) }),
+      hasOpenLoan: (data, bookId) => data.blockedBookIds.has(bookId)
+    }
+  });
   for (const script of ['book-lookup.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
@@ -51,6 +59,14 @@ test('editing checks the fresh row before writing', async () => {
   const writes = f.requests.filter(r => r.url.includes('values:batchUpdate'));
   assert.equal(writes.length, 1);
   assert.equal(JSON.parse(writes[0].options.body).data.find(item => item.range.endsWith('C2')).values[0][0], 'Updated');
+});
+
+test('deleting a copy with an open loan leaves the Books row intact', async () => {
+  const view = await fixture({ openLoanFor: 'id-1' });
+  await view.handlers['delete:click']();
+  await view.handlers['delete:click']();
+  assert.match(view.element('form-status').textContent, /open loan/);
+  assert.equal(view.requests.some(request => request.url.includes('batchClear')), false);
 });
 
 test('editing and deletion stop when the sheet row has changed', async () => {

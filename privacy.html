@@ -13,7 +13,7 @@
         <a href="terms.html">Terms of Service</a>
       </nav>
       <h1>Privacy Policy</h1>
-      <p>Last updated <time datetime="2026-12-01">December 1, 2026</time></p>
+      <p>Last updated <time datetime="2026-12-06">December 6, 2026</time></p>
       <p>
         Anna’s Annals is a browser-based book catalog that uses a Google Sheet
         you select or create to store your library.
@@ -34,6 +34,12 @@
           Drive permission to request your Google email address. Access remains
           limited to the app’s <code>drive.file</code> scope.
         </p>
+        <p>
+          When you use lending, the app also reads the Loans tab in the library
+          spreadsheet. Loan records include borrower names, book and loan IDs,
+          checkout dates, and optional due and return dates. Anyone with access
+          to that spreadsheet can view its loan records.
+        </p>
       </section>
 
       <section>
@@ -45,7 +51,8 @@
           your catalog to display, search, and check for duplicate books and to
           generate CSV exports you request. When you create a library or add,
           edit, import, or delete entries, the app sends those changes to Google
-          Sheets.
+          Sheets. The app uses loan records to show availability and loan
+          history and sends checkout and return changes to the same spreadsheet.
         </p>
         <p>
           With <strong>Remember my Google account</strong> enabled, the app
@@ -94,11 +101,11 @@
         <h2>Storage, retention, and protection</h2>
         <p>
           Anna’s Annals runs in your browser and has no separate server for
-          storing your catalog or token. Requests to Google use HTTPS. Google
-          checks the access token and applies its own file permissions. Your
-          catalog data remains in Google Sheets until you or someone with
-          appropriate permission removes it, subject to Google’s retention and
-          recovery settings.
+          storing your catalog, loans, or token. Requests to Google use HTTPS.
+          Google checks the access token and applies its own file permissions.
+          Your catalog and loan data remain in Google Sheets until you or
+          someone with appropriate permission removes it, subject to Google’s
+          retention and recovery settings.
         </p>
         <p>
           Your browser’s local storage keeps your selected spreadsheet ID and
@@ -107,7 +114,8 @@
           remembered spreadsheet ID. It also stores the access token with its
           expiration time. The app discards an expired token when it checks the
           saved session. The browser’s session storage caches a catalog snapshot
-          for the current tab.
+          for the current tab. Loan records are held in memory while the library
+          is connected.
         </p>
       </section>
 
@@ -126,7 +134,8 @@
         </p>
         <p>
           To remove catalog data stored with Google, delete the relevant entries
-          in the app or delete the spreadsheet in Google Drive if you own it.
+          in the app. To remove a loan record, delete its row in Google Sheets.
+          If you own the spreadsheet, you can delete it in Google Drive.
           Disconnecting leaves the spreadsheet in your Drive. Delete any CSV
           copies separately if you no longer need them.
         </p>

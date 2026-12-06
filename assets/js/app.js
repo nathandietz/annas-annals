@@ -99,7 +99,23 @@
   let mainView = compactLayout?.matches ? 'scan' : 'library', libraryConnected = false, canEdit = false, checkSequence = 0;
   let showEditingTools = false;
   let keepBookEditVisible = false;
-  try { const savedMainView = localStorage.getItem('annas-annals-main-view'); if (['scan', 'library', 'settings'].includes(savedMainView)) mainView = savedMainView; } catch {}
+  try { const savedMainView = localStorage.getItem('annas-annals-main-view'); if (['scan', 'library', 'loans', 'settings'].includes(savedMainView)) mainView = savedMainView; } catch {}
+  let lendingTarget, lendingMetadata, lendingData = null, lendingRead, lendingWrite;
+  let lendingError = '', lendingNotice = '';
+  const loansView = createLoanView({
+    connect: () => setMainView('library'),
+    refresh: refreshLending,
+    enable: () => changeLending(async (targetApi, _metadata, target) => {
+      const metadata = await loanSheet.enable(targetApi);
+      if (isLendingTargetCurrent(target)) applyLendingMetadata(metadata);
+    }, 'Lending enabled.'),
+    checkout: loan => changeLending((targetApi, metadata) =>
+      loanSheet.checkout(targetApi, metadata, { ...loan, now: new Date() }), 'Book checked out.', true),
+    returnLoan: loan => changeLending((targetApi, metadata) =>
+      loanSheet.returnLoan(targetApi, metadata, { id: loan.id, bookId: loan.bookId, now: new Date() }), 'Return recorded.'),
+    openBook: showDetails,
+    assignId: assignDetailsId
+  });
   let pendingHeaderUpdate;
   const headerStatus = $('status');
   const updateAppButton = $('update-app');
@@ -119,7 +135,7 @@
       status(message);
       return;
     }
-    const feedback = $({ library: 'connect-status', scan: 'check-status', settings: 'settings-connect-status' }[mainView]);
+    const feedback = $({ library: 'connect-status', scan: 'check-status', loans: 'loans-status', settings: 'settings-connect-status' }[mainView]);
     feedback.textContent = message;
     feedback.hidden = false;
   }
@@ -249,6 +265,7 @@
     token = '';
     sheetId = '';
     books = [];
+    resetLending();
     duplicatesMode = false;
     setSearchText('');
     $('check-isbn').value = '';
@@ -339,7 +356,7 @@
   async function loadCatalog(target) {
     const [data, spreadsheet] = await Promise.all([
       api(bookValuesPath, undefined, target),
-      api('?fields=properties(title),sheets(properties(title,gridProperties(frozenRowCount)))', undefined, target)
+      api('?fields=properties(title,timeZone),sheets(properties(sheetId,title,gridProperties(frozenRowCount)))', undefined, target)
     ]);
     const rows = data.values || [];
     const catalogHeaders = readHeaders(rows[0] || []);
@@ -347,10 +364,19 @@
       headers: catalogHeaders,
       headerFrozen: (spreadsheet.sheets?.find(item => item.properties?.title === 'Books')?.properties?.gridProperties?.frozenRowCount || 0) >= 1,
       books: rows.slice(1).map(row => record(row, catalogHeaders)).filter(book => book.title).sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)),
-      title: spreadsheet.properties?.title
+      title: spreadsheet.properties?.title,
+      lending: {
+        sheetId: spreadsheet.sheets?.find(item => item.properties?.title === 'Loans')?.properties?.sheetId ?? null,
+        timeZone: spreadsheet.properties?.timeZone || 'UTC'
+      }
     };
   }
   function applyCatalog(catalog, updatedAt) {
+    if (!isLendingTargetCurrent(lendingTarget)) {
+      resetLending();
+      lendingTarget = { id: sheetId, accessToken: token };
+    }
+    applyLendingMetadata(catalog.lending);
     sheetHeaders = catalog.headers;
     libraryWidth = sheetHeaders.length;
     headerFrozen = catalog.headerFrozen;
@@ -386,6 +412,118 @@
       });
     } else {
       showCatalogUpdated(updatedAt);
+    }
+    if (lendingIsVisible()) await loadLending();
+  }
+
+  function isLendingTargetCurrent(target) {
+    return Boolean(target && target === lendingTarget && target.id === sheetId && target.accessToken === token);
+  }
+
+  function applyLendingMetadata(metadata) {
+    if (lendingMetadata?.sheetId !== metadata.sheetId || lendingMetadata?.timeZone !== metadata.timeZone) {
+      lendingRead = undefined;
+      lendingData = null;
+      lendingError = '';
+    }
+    lendingMetadata = metadata;
+  }
+
+  function resetLending() {
+    if (lendingWrite) busy = false;
+    lendingTarget = lendingMetadata = lendingRead = lendingWrite = undefined;
+    lendingData = null;
+    lendingError = lendingNotice = '';
+    loansView.reset();
+  }
+
+  function lendingIsVisible() {
+    return mainView === 'loans' || ($('editor').open && !editMode);
+  }
+
+  function renderLending() {
+    const connected = libraryConnected && Boolean(sheetId && token);
+    loansView.render({
+      visible: mainView === 'loans', connected, canEdit, busy: writesBlocked(),
+      loading: Boolean(lendingRead) || (connected && !lendingMetadata && !lendingError),
+      data: lendingData, error: lendingError, notice: lendingNotice, books,
+      book: connected && $('editor').open && !editMode ? editingBook : null
+    });
+  }
+
+  function lendingApi(target) {
+    return (path, options) => {
+      if (!isLendingTargetCurrent(target)) throw new Error('The connected library changed. Reopen Loans to continue.');
+      return api(path, options, target);
+    };
+  }
+
+  function loadLending({ replace = false } = {}) {
+    if (!libraryConnected || !lendingMetadata || !isLendingTargetCurrent(lendingTarget)) return;
+    if (lendingRead && !replace) return lendingRead.promise;
+    const target = lendingTarget;
+    const request = {};
+    lendingRead = request;
+    lendingError = '';
+    renderLending();
+    request.promise = (async () => {
+      try {
+        const data = await loanSheet.read(lendingApi(target), lendingMetadata);
+        if (lendingRead === request && isLendingTargetCurrent(target)) lendingData = data;
+      } catch (error) {
+        if (lendingRead === request && isLendingTargetCurrent(target)) lendingError = message(error);
+      } finally {
+        if (lendingRead === request) {
+          lendingRead = undefined;
+          renderLending();
+        }
+      }
+    })();
+    return request.promise;
+  }
+
+  async function refreshLending() {
+    if (!libraryConnected || writesBlocked()) return;
+    const target = lendingTarget;
+    lendingNotice = '';
+    try {
+      await refresh({ minimumIndicatorTime: 0 });
+    } catch (error) {
+      if (isLendingTargetCurrent(target)) {
+        lendingError = 'Could not refresh the library. ' + message(error);
+        status(lendingError);
+        renderLending();
+      }
+    }
+  }
+
+  async function changeLending(action, confirmation, rejectFailure = false) {
+    const target = lendingTarget;
+    if (!libraryConnected || !canEdit || writesBlocked() || !lendingMetadata || !isLendingTargetCurrent(target)) {
+      if (rejectFailure) throw new Error('Lending is unavailable. Refresh the library and try again.');
+      return;
+    }
+    const operation = {};
+    lendingWrite = operation;
+    busy = true;
+    lendingNotice = '';
+    lendingError = '';
+    updateRefreshButton();
+    try {
+      await action(lendingApi(target), lendingMetadata, target);
+      if (isLendingTargetCurrent(target)) lendingNotice = confirmation;
+    } catch (error) {
+      if (isLendingTargetCurrent(target)) lendingNotice = message(error);
+      if (rejectFailure) throw error;
+    } finally {
+      if (lendingWrite === operation) {
+        await loadLending({ replace: true });
+        if (lendingWrite === operation) {
+          lendingWrite = undefined;
+          busy = false;
+          updateRefreshButton();
+        }
+      }
     }
   }
   const standalone = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
@@ -819,6 +957,7 @@
     const button = $('refresh-library');
     button.hidden = !libraryConnected;
     button.disabled = !libraryConnected || writesBlocked() || isCatalogRefreshing();
+    renderLending();
   }
   function updateLibraryTools() {
     $('import-open').hidden = libraryConnected && !showEditingTools;
@@ -884,8 +1023,9 @@
     try { localStorage.setItem('annas-annals-main-view', view); } catch {}
     $('scan-view').hidden = view !== 'scan';
     $('library').hidden = view !== 'library';
+    $('loans-view').hidden = view !== 'loans';
     $('settings-dialog').hidden = view !== 'settings';
-    for (const name of ['scan', 'library', 'settings']) $(name === 'settings' ? 'settings-open' : 'mode-' + name).setAttribute('aria-pressed', String(name === view));
+    for (const name of ['scan', 'library', 'loans', 'settings']) $(name === 'settings' ? 'settings-open' : 'mode-' + name).setAttribute('aria-pressed', String(name === view));
     if (view !== 'scan') {
       resetOwnershipCheck();
       checkScanner.stop?.().catch(() => {});
@@ -895,10 +1035,15 @@
     }
     if (libraryConnected && view === 'library' && lastLibrarySearch !== $('search').value) renderCatalog();
     else if (libraryConnected && view === 'library') restoreColumnWidths();
+    if (view === 'loans') {
+      renderLending();
+      loadLending();
+    }
     if (view !== previousView) window.scrollTo?.(0, 0);
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
+  $('mode-loans').addEventListener('click', () => setMainView('loans'));
   $('refresh-library').addEventListener('click', async () => {
     if (!libraryConnected || writesBlocked() || isCatalogRefreshing()) return;
     try { await refresh(); }
@@ -1362,7 +1507,9 @@
   async function assignBookId(book, button) {
     if (writesBlocked()) return;
     if (!sheetHeaders.includes('updated_at')) { status('Update the library before assigning an ID so the update time can be recorded.'); return; }
-    busy = true; button.disabled = true; status('Checking the book before assigning an ID…');
+    busy = true;
+    if (button) button.disabled = true;
+    status('Checking the book before assigning an ID…');
     try {
       const data = await api(bookValuesPath);
       const rows = data.values || [];
@@ -1381,8 +1528,18 @@
       ] }) });
       try { await refresh(); status('ID assigned. You can now edit the book.'); }
       catch (error) { status('ID assigned, but refresh failed: ' + message(error)); }
+      return id;
     } catch (error) { status('Could not confirm ID assignment: ' + message(error) + ' Refresh before trying again.'); }
-    finally { busy = false; button.disabled = false; updateRefreshButton(); }
+    finally { busy = false; if (button) button.disabled = false; updateRefreshButton(); }
+  }
+  async function assignDetailsId(book) {
+    if (!canEdit || !libraryConnected || !$('editor').open || editMode || editingBook !== book || book.id) return;
+    const id = await assignBookId(book);
+    if (id && $('editor').open && !editMode && editingBook === book) {
+      editingBook = { ...book, id };
+      $('edit-from-details').hidden = !canEdit;
+      renderLending();
+    }
   }
   function useGoogleSession(session) {
     activateSession(session);
@@ -1458,7 +1615,8 @@
       body: JSON.stringify({
         properties: { title: name },
         sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } },
-          data: [{ startRow: 0, startColumn: 0, rowData: [{ values: preferredHeaders.map(header => ({ userEnteredValue: { stringValue: header } })) }] }] }]
+          data: [{ startRow: 0, startColumn: 0, rowData: [{ values: preferredHeaders.map(header => ({ userEnteredValue: { stringValue: header } })) }] }] },
+          loanSheet.definition()]
       })
     });
     } catch { throw new Error('Could not confirm creation. Check Google Drive before trying again.'); }
@@ -1484,7 +1642,7 @@
     showLibrary();
     showCatalogUpdated(updatedAt);
     status('New library created.');
-    } finally { creatingLibrary = false; }
+    } finally { creatingLibrary = false; updateRefreshButton(); }
   }
   async function reconnectLibrary(session, id, attempt) {
     try {
@@ -1616,6 +1774,8 @@
       if (token !== session.token) return;
       if (cached && error.status !== 401 && error.status !== 403) {
         status('Showing saved catalog; refresh failed: ' + message(error));
+        lendingError = 'Could not load lending. Refresh the library and try again.';
+        renderLending();
       } else {
         clearSession();
         connectionStatus('Could not restore your session: ' + message(error) + ' Reconnect to try again.');
@@ -1883,13 +2043,15 @@
     $('book-options').open = false;
     $('book-options').hidden = !editable || !canEdit || !editingBook?.id;
     $('close-editor').hidden = editable;
-    $('close-editor').textContent = mainView === 'library' ? '‹ Library' : '‹ Check';
+    $('close-editor').textContent = ({ library: '‹ Library', loans: '‹ Loans', scan: '‹ Check' })[mainView] || 'Close';
     $('save').hidden = !editable;
     $('cancel-edit').hidden = !editable;
     $('edit-from-details').hidden = !canEdit || editable || !editingBook?.id;
     if (!editable) renderBookDetails(editingBook);
     updateBookCover();
     updateBookSaveButton();
+    renderLending();
+    if (!editable && editor.open) loadLending();
     $('editor-body').scrollTop = editable ? 0 : detailsScrollTop;
     if (editable && editor.open) title.focus?.({ preventScroll: true });
   }
@@ -1929,7 +2091,11 @@
       editorDialog.showModal();
       if (!editable) slideBookDetails('translateX(100%)', 'translateX(0)');
     }
-    if (!editable) $('book-details-title').focus?.({ preventScroll: true });
+    if (!editable) {
+      $('book-details-title').focus?.({ preventScroll: true });
+      renderLending();
+      loadLending();
+    }
   }
   addBookButton.addEventListener('click', () => {
     if (canEdit && !writesBlocked()) openEditor();
@@ -2008,6 +2174,10 @@
     resetDelete();
     setBookDeletePending(true); formStatus('Checking for changes…');
     try {
+      const targetApi = lendingApi(lendingTarget);
+      const metadata = await loanSheet.getMetadata(targetApi);
+      const loans = await loanSheet.read(targetApi, metadata);
+      if (loanSheet.hasOpenLoan(loans, editingBook.id)) throw new Error('Resolve the open loan before deleting this book.');
       const rowNumber = await findUnchangedBook(editingBook);
       const ranges = sheetHeaders.map(key => "'Books'!" + column(sheetHeaders.indexOf(key)) + rowNumber);
       await api('/values:batchClear', { method: 'POST', body: JSON.stringify({ ranges }) });
@@ -2114,6 +2284,7 @@
     editorGeneration++;
     resetDelete();
     stopScanner().catch(() => {});
+    renderLending();
   });
   $('book-edition-fields').addEventListener('toggle', () => {
     if (!$('book-edition-fields').open && !$('scan-area').hidden) stopScanner().catch(() => {});

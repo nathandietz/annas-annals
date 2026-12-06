@@ -22,6 +22,27 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
   let generatedId = 0;
   const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const lending = { state: null, actions: null, reads: [], resets: 0 };
+  Object.assign(context, {
+    createLoanView: actions => {
+      lending.actions = actions;
+      return { render: state => { lending.state = state; }, reset: () => { lending.resets++; } };
+    },
+    loanSheet: {
+      definition: () => ({ properties: { title: 'Loans' } }),
+      read: async (_api, metadata) => {
+        lending.reads.push(metadata);
+        if (lending.readGate) await lending.readGate;
+        return { exists: metadata.sheetId !== null, loans: [], byBook: new Map(), issues: [], timeZone: metadata.timeZone };
+      },
+      enable: async () => {
+        lending.enabled = true;
+        return { sheetId: 42, timeZone: 'UTC' };
+      },
+      checkout: async (_api, metadata, loan) => { lending.checkout = { metadata, loan }; },
+      returnLoan: async (_api, metadata, loan) => { lending.returned = { metadata, loan }; }
+    }
+  });
   if (google) {
     Object.assign(window, { google, gapi, LIBRARY_CONFIG: { clientId: 'client', apiKey: 'key', appId: 'app' } });
     Object.assign(context, { google, gapi });
@@ -30,9 +51,63 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js', script), 'utf8'), context);
   }
   await new Promise(resolve => setImmediate(resolve));
-  return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo, created, blobs, historyCalls };
+  return { el, handlers, requests, scanners, timers, window, document, navigatedTo: () => navigatedTo, created, blobs, historyCalls, lending };
 }
 const sheetKey = 'annas-annals-sheet-id', sessionKey = 'annas-annals-google-session';
+
+test('a Books-only library opens Loans without making a sheet write', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared);
+  assert.equal(view.lending.reads.length, 0, 'catalog browsing does not load loans');
+  assert.equal(typeof view.handlers['mode-loans:click'], 'function');
+  view.handlers['mode-loans:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.el('loans-view').hidden, false);
+  assert.equal(view.el('library').hidden, true);
+  assert.equal(view.lending.state.data.exists, false);
+  assert.equal(view.lending.state.canEdit, true);
+  assert.equal(view.requests.some(request => request.options?.method === 'POST'), false);
+  await view.lending.actions.enable();
+  assert.equal(view.lending.enabled, true);
+  assert.equal(view.lending.state.data.exists, true);
+  await view.lending.actions.checkout({ bookId: 'copy-1', loanId: 'checkout-1', borrower: 'Sam', dueOn: '' });
+  assert.equal(view.lending.checkout.metadata.sheetId, 42);
+  assert.equal(view.lending.checkout.loan.bookId, 'copy-1');
+  await view.lending.actions.returnLoan({ id: 'checkout-1', bookId: 'copy-1' });
+  assert.equal(view.lending.returned.loan.id, 'checkout-1');
+});
+
+test('viewers can open Loans and cannot send lending writes', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, false);
+  await view.handlers['mode-loans:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.lending.state.connected, true);
+  assert.equal(view.lending.state.canEdit, false);
+  await view.lending.actions.enable();
+  await assert.rejects(view.lending.actions.checkout({ bookId: 'copy-1', loanId: 'checkout-1' }), /unavailable/);
+  await view.lending.actions.returnLoan({ id: 'checkout-1', bookId: 'copy-1' });
+  assert.equal(view.lending.enabled, undefined);
+  assert.equal(view.lending.checkout, undefined);
+  assert.equal(view.lending.returned, undefined);
+});
+
+test('a late lending read is discarded when the library disconnects', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared);
+  let completeRead;
+  view.lending.readGate = new Promise(resolve => { completeRead = resolve; });
+  assert.equal(typeof view.handlers['mode-loans:click'], 'function');
+  view.handlers['mode-loans:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.lending.state.loading, true);
+  view.handlers['expire-session:click']();
+  completeRead();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.lending.state.connected, false);
+  assert.equal(view.lending.state.data, null);
+  assert.equal(view.el('loans-view').hidden, true);
+});
 test('the iPhone Scan tab shows camera help according to the current permission', async () => {
   assert.ok(hasPageElement('#check-stage > #camera-permission-panel[hidden] + #camera-permission-close[hidden]'));
   assert.ok(hasPageElement('#camera-permission-toggle[aria-controls="camera-permission-panel"]'));
@@ -1229,6 +1304,7 @@ test('a brand-new user can create a library without an existing Sheet', async ()
   const creation = view.requests.find(request => request.options?.method === 'POST' && request.url.endsWith('/v4/spreadsheets'));
   assert.ok(creation, 'the spreadsheet creation request was sent');
   assert.equal(JSON.parse(creation.options.body).properties.title, 'Fresh library');
+  assert.deepEqual(JSON.parse(creation.options.body).sheets.map(sheet => sheet.properties.title), ['Books', 'Loans']);
 });
 
 test('a new library replaces the old one only after its catalog loads', async () => {
