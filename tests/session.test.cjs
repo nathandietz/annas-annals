@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, locationHref = 'https://example.com/annals/?view=library' } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, loanSheetFor = () => false, locationHref = 'https://example.com/annals/?view=library' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
   const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
@@ -21,7 +21,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   window.navigator.permissions = cameraPermissions;
   const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
   let generatedId = 0;
-  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}, ...(loanSheetFor(url) ? [{properties:{title:'Loans',sheetId:0}}] : [])] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   const lending = { states: [], state: null, actions: null, reads: [], resets: 0 };
   Object.assign(context, {
     createLoanView: actions => {
@@ -490,6 +490,31 @@ test('disconnecting in another tab cancels a pending reconnect', async () => {
   assert.equal(shared.getItem(sessionKey), null);
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('signin').attributes['aria-busy'], 'false');
+});
+
+test('choosing a library detects its Loans tab without writing to the Sheet', async () => {
+  const shared = storage({ [sheetKey]: 'original', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const auth = googlePickerFixture();
+  const view = await openWindow(shared, 200, false, true, {
+    ...auth, loanSheetFor: url => url.includes('/spreadsheets/with-loans')
+  });
+  async function choose(id) {
+    view.handlers['choose-sheet:click']();
+    await auth.pickSheet({ action: 'picked', docs: [{ id }] });
+  }
+  await choose('with-loans');
+  assert.equal(view.el('show-loans').checked, true);
+  assert.equal(view.el('mode-loans').hidden, false);
+  view.el('show-loans').checked = false;
+  view.handlers['show-loans:change']();
+  await choose('with-loans');
+  assert.equal(view.el('show-loans').checked, false, 'reopening the same library preserves a manual choice');
+  await choose('without-loans');
+  assert.equal(view.el('show-loans').checked, false);
+  assert.equal(view.el('mode-loans').hidden, true);
+  await choose('with-loans');
+  assert.equal(view.el('show-loans').checked, true);
+  assert.equal(view.requests.some(request => ['POST', 'PUT', 'PATCH'].includes(request.options?.method)), false);
 });
 
 test('Settings switches to a different library only after its Sheet can be loaded', async () => {

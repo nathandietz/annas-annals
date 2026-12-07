@@ -1475,13 +1475,15 @@
         try {
           const catalog = await loadCatalog({ id, accessToken: session.token });
           if (attempt !== connectionAttempt) return;
-          if (libraryConnected && id !== sheetId) resetLibraryViewState();
+          const switchingLibrary = id !== sheetId;
+          if (libraryConnected && switchingLibrary) resetLibraryViewState();
           canEdit = false;
           useGoogleSession(session);
           sheetId = id;
           rememberSheet(id, catalog.title);
           const updatedAt = Date.now();
           applyCatalog(catalog, updatedAt);
+          if (switchingLibrary) setLoansEnabled(catalog.lending.sheetId !== null);
           showLibrary();
           showCatalogUpdated(updatedAt);
         } catch (error) {
