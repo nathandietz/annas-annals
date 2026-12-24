@@ -114,6 +114,24 @@ While the OAuth app is in **Testing**, the test-user list controls who can conne
 6. Check the `Actions` tab for the **pages build and deployment** run. Once it succeeds, open the site URL shown in **Settings → Pages**.
 7. On the published site, choose `Create new library` to start a new Sheet or `Connect Google Sheet` to open an existing Anna’s Annals library. An existing library must have a `Books` tab with `id` and `title` as column headers in the first row. If other library columns are missing, editors can use `Settings → Update library` before saving books.
 
+## Using Anna’s Annals
+
+### Search your library
+
+The search box on **Library** searches titles, authors, ISBNs, shelf locations, categories, series names, descriptions, and your personal notes. Searches are case-insensitive and work in both the table and card layouts. For example, searching for `anna` also finds a book with `Hi Anna` in its Notes field. ISBN searches work with or without spaces and hyphens.
+
+### Force Reload App
+
+After a new version has been published to GitHub Pages, open **Settings → Force Reload App** to load it without relying on your browser’s previously cached app files. Each click uses a fresh timestamp in the page URL and the app’s local JavaScript and CSS URLs. Ordinary reloads reuse that asset version. No manual version bumps or custom deployment workflow are needed.
+
+The app attempts to download the fresh files in the background before reloading the page, keeping the current interface visible while it does so. A brief flash during the actual page reload is still possible. This reload does not change your books or disconnect your saved library session; an expired Google session may still need reconnecting.
+
+### Remember my Google account
+
+**Settings → Remember my Google account** is enabled by default. It saves your Google email in this browser alongside your selected spreadsheet so Google can skip account selection when reconnecting. It does not save your Google password or prevent an access token from expiring.
+
+You can turn this setting off at any time to clear the saved email. Your preference is retained in this browser. **Disconnect session** clears the saved session, remembered spreadsheet, and email. See the [privacy policy](./privacy.html) for details.
+
 ## Lending
 
 Open **Loans** to see which copies are out or overdue, check out an available copy, or record a return. A book’s details show its availability and lending history. New libraries include a `Loans` tab. In an existing library, an editor can open **Loans → Enable lending**. Everyone who can view the library spreadsheet can see borrower names and loan history.
@@ -139,7 +157,7 @@ For easier browsing in Sheets, add an optional title or author lookup column. Fo
 
 Save code changes and reload locally; changes reach GitHub Pages only after committing and pushing. Run `npm ci` to install the development tools, then run the test suite with `node --test tests/*.test.cjs`.
 
-If a browser is still using older JavaScript or styles, choose **Settings → Force Reload App**. The app reloads with a fresh timestamp on its local JavaScript and CSS URLs, then keeps that version for ordinary reloads. No manual version bumps or custom deployment workflow are needed.
+If a browser is still using older HTML, JavaScript, or styles, choose [**Settings → Force Reload App**](#force-reload-app). This works on both the local development server and the deployed site.
 
 Several people can edit the same Sheet at once. Anna’s Annals re-checks a book’s row after saving or deleting and reports a conflict instead of claiming success, but the Sheets values API has no conditional write. Preventing every concurrent edit needs server-side coordination, such as Apps Script or a proxy, which is outside this static client.
 
