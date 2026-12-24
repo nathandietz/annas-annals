@@ -139,6 +139,8 @@ For easier browsing in Sheets, add an optional title or author lookup column. Fo
 
 Save code changes and reload locally; changes reach GitHub Pages only after committing and pushing. Run `npm ci` to install the development tools, then run the test suite with `node --test tests/*.test.cjs`.
 
+If a browser is still using older JavaScript or styles, choose **Settings → Update app**. The app reloads with a fresh timestamp on its local JavaScript and CSS URLs, then keeps that version for ordinary reloads. No manual version bumps or custom deployment workflow are needed.
+
 Several people can edit the same Sheet at once. Anna’s Annals re-checks a book’s row after saving or deleting and reports a conflict instead of claiming success, but the Sheets values API has no conditional write. Preventing every concurrent edit needs server-side coordination, such as Apps Script or a proxy, which is outside this static client.
 
 Make sure to use the exact hostname and port above. `127.0.0.1` is a different OAuth origin.

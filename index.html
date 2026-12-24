@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://openlibrary.org https://accounts.google.com https://apis.google.com; frame-src https://accounts.google.com https://content.googleapis.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'sha256-jX3zf3hFkxEyaFIzl/5XXZcfQuzAPPkyu/xGXg1RoWA=' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://openlibrary.org https://accounts.google.com https://apis.google.com; frame-src https://accounts.google.com https://content.googleapis.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta
       name="viewport"
@@ -23,21 +23,61 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_upward,barcode_scanner,book_2,calendar_month,check,close,edit,expand_less,expand_more,search,settings,unfold_more&display=block"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="assets/css/style.css?v=lending-21" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
-    <script src="assets/js/vendor/html5-qrcode.min.js?v=2.3.8" async></script>
-    <script src="assets/js/scanner.js?v=audit-fixes-1" defer></script>
-    <script src="assets/js/isbn.js?v=017c5b1b32ae" defer></script>
-    <script src="assets/js/book-match.js?v=017c5b1b32ae" defer></script>
-    <script src="assets/js/duplicates.js?v=017c5b1b32ae" defer></script>
-    <script src="assets/js/csv.js?v=audit-fixes-1" defer></script>
-    <script src="assets/js/config.js?v=017c5b1b32ae" defer></script>
-    <script src="assets/js/book-lookup.js?v=audit-fixes-1" defer></script>
-    <script src="assets/js/loans.js?v=lending-1" defer></script>
-    <script src="assets/js/table-controls.js?v=lending-21" defer></script>
-    <script src="assets/js/loan-view.js?v=lending-21" defer></script>
-    <script src="assets/js/app.js?v=lending-23" defer></script>
+    <template id="app-assets">
+      <link rel="stylesheet" href="assets/css/style.css" />
+      <script src="assets/js/vendor/html5-qrcode.min.js" async></script>
+      <script src="assets/js/scanner.js" defer></script>
+      <script src="assets/js/isbn.js" defer></script>
+      <script src="assets/js/book-match.js" defer></script>
+      <script src="assets/js/duplicates.js" defer></script>
+      <script src="assets/js/csv.js" defer></script>
+      <script src="assets/js/config.js" defer></script>
+      <script src="assets/js/book-lookup.js" defer></script>
+      <script src="assets/js/loans.js" defer></script>
+      <script src="assets/js/table-controls.js" defer></script>
+      <script src="assets/js/loan-view.js" defer></script>
+      <script src="assets/js/app.js" defer></script>
+    </template>
+    <script id="asset-loader">
+      (() => {
+        const update = new URL(location.href).searchParams.get("_update");
+        const key = "annas-annals-asset-version";
+        let version = update || String(Date.now());
+        try {
+          version = update || localStorage.getItem(key) || version;
+          localStorage.setItem(key, version);
+        } catch {}
+
+        const versioned = (path) => {
+          const url = new URL(path, document.baseURI);
+          url.searchParams.set("v", version);
+          return url.href;
+        };
+        const assets = document.getElementById("app-assets").content;
+        for (const source of assets.querySelectorAll("link")) {
+          const link = source.cloneNode();
+          link.href = versioned(source.getAttribute("href"));
+          link.setAttribute("blocking", "render");
+          document.head.append(link);
+        }
+        const loadScript = (source) => {
+          const script = document.createElement("script");
+          script.async = source.hasAttribute("async");
+          script.src = versioned(source.getAttribute("src"));
+          document.head.append(script);
+        };
+        for (const source of assets.querySelectorAll("script[async]")) {
+          loadScript(source);
+        }
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const source of assets.querySelectorAll("script[defer]")) {
+            loadScript(source);
+          }
+        });
+      })();
+    </script>
   </head>
   <body>
     <template id="book-row-template">
