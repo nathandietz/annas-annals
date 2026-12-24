@@ -660,7 +660,7 @@
   // Catalog search, sorting, and display
   function catalogSearch(query) {
     const isbnQuery = query.replace(/[\s-]/g, '');
-    return book => [book.title, book.author, book.isbn, book.shelf_location, book.category, book.series_name, book.description]
+    return book => [book.title, book.author, book.isbn, book.shelf_location, book.category, book.series_name, book.description, book.notes]
       .some(value => value.toLocaleLowerCase().includes(query))
       || Boolean(isbnQuery && book.isbn.toLocaleLowerCase().replace(/[\s-]/g, '').includes(isbnQuery));
   }

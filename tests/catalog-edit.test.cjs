@@ -494,6 +494,26 @@ test('Library searches shelf locations and opens the manual Add Book sheet', asy
   assert.equal(f.form.elements.title.value, '');
 });
 
+test('Library searches notes in both card and table layouts', async () => {
+  for (const mobile of [true, false]) {
+    const f = await fixture({
+      mobile,
+      autoOpen: false,
+      initialRow: ['id-1', '9780836217353', 'The Days Are Just Packed', 'Bill Watterson', '', 'Hi Anna', '2026-01-01']
+    });
+    const results = f.element(mobile ? 'books' : 'catalog-rows');
+    f.element('search').value = ' anna ';
+    f.handlers['search:input']();
+    assert.equal(results.children.length, 1);
+    assert.equal(f.element('library-empty').hidden, true);
+
+    f.element('search').value = 'unrelated note';
+    f.handlers['search:input']();
+    assert.equal(results.children.length, 0);
+    assert.equal(f.element('library-empty').hidden, false);
+  }
+});
+
 test('Library keeps its search when switching tabs and can clear it', async () => {
   const f = await fixture();
   f.element('search').value = 'Missing book';
