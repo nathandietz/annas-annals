@@ -18,19 +18,22 @@ const assets = [...template.matchAll(/<(script|link)\b([^>]+)>/g)].map(([, tag, 
 
 function loadPage(href, storage, now) {
   const inserted = [];
+  const rootAttributes = new Set(['data-app-loading', 'data-css-loading']);
+  const events = () => ({ handlers: {}, addEventListener(name, fn) { this.handlers[name] = fn; } });
   let ready;
   const source = (asset) => ({
-    cloneNode: () => ({ tag: asset.tag, rel: 'stylesheet', setAttribute() {} }),
+    cloneNode: () => ({ tag: asset.tag, rel: 'stylesheet', setAttribute() {}, ...events() }),
     getAttribute: () => asset.path,
     hasAttribute: name => Boolean(asset[name])
   });
   const document = {
     baseURI: href,
+    documentElement: { setAttribute: name => rootAttributes.add(name), removeAttribute: name => rootAttributes.delete(name) },
     getElementById: () => ({ content: {
       querySelectorAll: selector => assets.filter(asset => selector === 'link' ? asset.tag === 'link' : asset.tag === 'script' && asset[selector.includes('async') ? 'async' : 'defer']).map(source)
     } }),
     head: { append: element => inserted.push(element) },
-    createElement: tag => ({ tag }),
+    createElement: tag => ({ tag, ...events() }),
     addEventListener: (event, callback) => {
       assert.equal(event, 'DOMContentLoaded');
       ready = callback;
@@ -39,10 +42,10 @@ function loadPage(href, storage, now) {
   vm.runInNewContext(loader, { URL, location: { href }, document, localStorage: storage, Date: { now: () => now } });
   assert.deepEqual(inserted.map(asset => asset.tag), ['link', 'script'], 'stylesheet and async scanner start immediately');
   ready();
-  return inserted;
+  return { inserted, rootAttributes };
 }
 
-function assertVersion(inserted, version) {
+function assertVersion({ inserted }, version) {
   assert.equal(inserted.length, assets.length);
   for (let index = 0; index < assets.length; index++) {
     const asset = assets[index];
@@ -70,6 +73,19 @@ test('asset loader still refreshes when browser storage is unavailable', () => {
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assertVersion(loadPage('https://example.com/annals/?_update=900', blocked, 901), '900');
   assertVersion(loadPage('https://example.com/annals/', blocked, 902), '902');
+});
+
+test('startup stays hidden until CSS has loaded and reports a required asset failure', () => {
+  const storage = { getItem() {}, setItem() {} };
+  const { inserted, rootAttributes } = loadPage('https://example.com/annals/?_update=100', storage, 100);
+  assert.ok(rootAttributes.has('data-css-loading'));
+  assert.ok(rootAttributes.has('data-app-loading'));
+  inserted[0].handlers.load();
+  assert.equal(rootAttributes.has('data-css-loading'), false);
+  assert.equal(rootAttributes.has('data-app-loading'), true, 'stylesheet readiness alone must not reveal unfinished app');
+  inserted.at(-1).handlers.error();
+  assert.ok(rootAttributes.has('data-app-load-error'));
+  assert.match(html, /html\[data-app-loading\] #app-page,[\s\S]*?visibility: hidden/);
 });
 
 test('the asset loader is explicitly permitted by CSP without allowing arbitrary inline scripts', () => {

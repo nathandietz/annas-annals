@@ -95,7 +95,7 @@
   } catch {}
   rememberedSheetName = readRememberedSheetName(rememberedSheet);
   function remembersGoogleAccount() {
-    try { return localStorage.getItem(rememberAccountKey) === 'true'; } catch { return false; }
+    try { return localStorage.getItem(rememberAccountKey) !== 'false'; } catch { return false; }
   }
   $('remember-google-account').checked = remembersGoogleAccount();
   const scanner = createLibraryScanner();
@@ -845,6 +845,28 @@
     } catch {}
   }
   removeLegacyServiceWorkers();
+  async function warmAppAssets(url) {
+    const assets = $('app-assets')?.content?.querySelectorAll?.('link, script') || [];
+    if (!assets.length) return;
+    const version = url.searchParams.get('_update');
+    const urls = [url.href, ...Array.from(assets, source => {
+      const asset = new URL(source.getAttribute('src') || source.getAttribute('href'), url);
+      asset.searchParams.set('v', version);
+      return asset.href;
+    })];
+    // Keep the current interface visible while the browser downloads the new files.
+    // A slow or failed download must never prevent the actual reload.
+    let timer;
+    try {
+      await Promise.race([
+        Promise.allSettled(urls.map(async href => {
+          const response = await fetch(href);
+          if (response.ok) await response.arrayBuffer();
+        })),
+        new Promise(resolve => { timer = setTimeout(resolve, 2500); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
   updateAppButton.addEventListener('click', async () => {
     updateAppButton.disabled = true;
     $('header-meta').hidden = false;
@@ -853,6 +875,7 @@
       await removeLegacyServiceWorkers();
       const url = new URL(window.location.href);
       url.searchParams.set('_update', String(Date.now()));
+      await warmAppAssets(url);
       window.location.replace(url.href);
     } catch {
       appUpdateFeedback.textContent = 'Could not reload the app. Check your connection and try again.';
@@ -949,6 +972,7 @@
       loadLending();
     }
     if (view !== previousView) window.scrollTo?.(0, 0);
+    document.documentElement?.removeAttribute('data-app-loading');
   }
   $('mode-scan').addEventListener('click', () => setMainView('scan'));
   $('mode-library').addEventListener('click', () => setMainView('library'));
@@ -1738,7 +1762,7 @@
         localStorage.setItem(rememberAccountKey, 'true');
         return rememberReconnectAccount();
       }
-      localStorage.removeItem(rememberAccountKey);
+      localStorage.setItem(rememberAccountKey, 'false');
       localStorage.removeItem(reconnectAccountKey);
     } catch {
       $('remember-google-account').checked = remembersGoogleAccount();

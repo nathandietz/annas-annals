@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app-loading data-css-loading>
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-jX3zf3hFkxEyaFIzl/5XXZcfQuzAPPkyu/xGXg1RoWA=' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://openlibrary.org https://accounts.google.com https://apis.google.com; frame-src https://accounts.google.com https://content.googleapis.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'sha256-pekW4vzcYAI/LKdwvHnCHnl9UEuNXgQ5IcLg9oTi0ws=' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://openlibrary.org https://accounts.google.com https://apis.google.com; frame-src https://accounts.google.com https://content.googleapis.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta
       name="viewport"
@@ -17,6 +17,54 @@
     <link rel="icon" href="assets/icons/icon-180.png" />
     <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
     <title>Anna’s Annals</title>
+    <style>
+      html {
+        background: #f2f2f7;
+      }
+      html[data-app-loading] #app-page,
+      html[data-css-loading] #app-page,
+      html[data-app-load-error] #app-page {
+        visibility: hidden;
+      }
+      #app-startup,
+      #app-startup-error {
+        display: none;
+      }
+      html[data-app-loading] #app-startup,
+      html[data-css-loading] #app-startup,
+      html[data-app-load-error] #app-startup {
+        display: grid;
+        position: fixed;
+        inset: 0;
+        place-items: center;
+        padding: 24px;
+        color: #50505a;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        text-align: center;
+        animation: app-startup-message 250ms step-end both;
+      }
+      html[data-app-load-error] #app-startup {
+        animation: none;
+      }
+      html[data-app-load-error] #app-startup-message {
+        display: none;
+      }
+      html[data-app-load-error] #app-startup-error {
+        display: block;
+      }
+      @keyframes app-startup-message {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -56,16 +104,28 @@
           return url.href;
         };
         const assets = document.getElementById("app-assets").content;
-        for (const source of assets.querySelectorAll("link")) {
+        const failed = () =>
+          document.documentElement.setAttribute("data-app-load-error", "");
+        const styles = assets.querySelectorAll("link");
+        let pendingStyles = styles.length;
+        if (!pendingStyles)
+          document.documentElement.removeAttribute("data-css-loading");
+        for (const source of styles) {
           const link = source.cloneNode();
           link.href = versioned(source.getAttribute("href"));
           link.setAttribute("blocking", "render");
+          link.addEventListener("load", () => {
+            if (--pendingStyles === 0)
+              document.documentElement.removeAttribute("data-css-loading");
+          });
+          link.addEventListener("error", failed);
           document.head.append(link);
         }
         const loadScript = (source) => {
           const script = document.createElement("script");
           script.async = source.hasAttribute("async");
           script.src = versioned(source.getAttribute("src"));
+          if (!script.async) script.addEventListener("error", failed);
           document.head.append(script);
         };
         for (const source of assets.querySelectorAll("script[async]")) {
@@ -168,6 +228,12 @@
     <template id="upgrade-item-template">
       <li></li>
     </template>
+    <div id="app-startup" role="status">
+      <span id="app-startup-message">Loading app…</span>
+      <span id="app-startup-error"
+        >Could not load the app. Reload to try again.</span
+      >
+    </div>
     <main id="app-page">
       <div class="click-through" id="pull-refresh" aria-hidden="true" hidden>
         <svg
@@ -873,7 +939,7 @@
           <h3 id="app-title">App</h3>
           <div class="settings-action-row action-group">
             <button id="update-app" class="secondary" type="button">
-              Update app
+              Force Reload App
             </button>
           </div>
         </section>
@@ -911,6 +977,7 @@
               type="checkbox"
               role="switch"
               aria-describedby="remember-google-account-help"
+              checked
             />
           </label>
           <p id="remember-google-account-help" class="hint">

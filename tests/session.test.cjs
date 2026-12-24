@@ -6,12 +6,13 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, loanSheetFor = () => false, locationHref = 'https://example.com/annals/?view=library' } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, locationHref = 'https://example.com/annals/?view=library' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
   const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
-  const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {}, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
+  const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
   document.documentElement = el('html');
+  document.documentElement.setAttribute('data-app-loading', '');
   el('check-result').hidden = true;
   let navigatedTo;
   const window = { LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { replaceState: (...args) => { historyCalls.push(args); } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
@@ -21,7 +22,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   window.navigator.permissions = cameraPermissions;
   const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
   let generatedId = 0;
-  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}, ...(loanSheetFor(url) ? [{properties:{title:'Loans',sheetId:0}}] : [])] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (assetGate && (url.includes('_update=') || url.includes('?v='))) await assetGate; if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, arrayBuffer: async () => new ArrayBuffer(0), json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}, ...(loanSheetFor(url) ? [{properties:{title:'Loans',sheetId:0}}] : [])] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   const lending = { states: [], state: null, actions: null, reads: [], resets: 0 };
   Object.assign(context, {
     createLoanView: actions => {
@@ -333,7 +334,7 @@ test('a foreground permission query cannot restore repeat-prompt help after a ca
 test('a new window restores a valid session without reconnecting', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const first = await openWindow(shared), second = await openWindow(shared);
-  for (const view of [first, second]) { assert.equal(view.el('library').hidden, false); assert.equal(view.el('connect').hidden, true); assert.equal(view.requests.length, 3); assert.equal(view.el('add').hidden, false); }
+  for (const view of [first, second]) { assert.equal(view.el('library').hidden, false); assert.equal(view.el('connect').hidden, true); assert.equal(view.requests.length, 4); assert.equal(view.requests.filter(({ url }) => url.includes('/drive/v3/about?')).length, 1); assert.equal(view.el('add').hidden, false); }
 });
 test('both connection buttons remember the last opened Sheet name across visits', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
@@ -427,11 +428,29 @@ test('reconnect offers account selection on retry when the current account canno
   await authorize({ access_token: 'right-account', expires_in: 120 });
   assert.equal(view.el('connect').hidden, true);
 });
-test('reconnect can remember the active Google account with consent and recover from a closed popup', async () => {
+test('remembering the Google account defaults to on, and turning it off persists', async () => {
   const preferenceKey = 'annas-annals-remember-google-account';
   const accountKey = 'annas-annals-google-reconnect-account';
   const accountEmail = 'reader@example.test';
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'first', expiresAt: Date.now() + 120000 }) });
+  const view = await openWindow(shared, 200, false, true, { accountEmail });
+  assert.ok(hasPageElement('#remember-google-account[checked]'));
+  assert.equal(view.el('remember-google-account').checked, true);
+  assert.deepEqual(JSON.parse(shared.getItem(accountKey)), { id: 'sheet', email: accountEmail });
+  view.el('remember-google-account').checked = false;
+  await view.handlers['remember-google-account:change']();
+  assert.equal(shared.getItem(preferenceKey), 'false');
+  assert.equal(shared.getItem(accountKey), null);
+  const reopened = await openWindow(shared, 200, false, true, { accountEmail });
+  assert.equal(reopened.el('remember-google-account').checked, false);
+  assert.equal(reopened.requests.some(({ url }) => url.includes('/drive/v3/about?')), false);
+});
+
+test('reconnect can re-enable remembering the active Google account and recover from a closed popup', async () => {
+  const preferenceKey = 'annas-annals-remember-google-account';
+  const accountKey = 'annas-annals-google-reconnect-account';
+  const accountEmail = 'reader@example.test';
+  const shared = storage({ [preferenceKey]: 'false', [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'first', expiresAt: Date.now() + 120000 }) });
   const auth = googlePickerFixture();
   const options = { google: auth.google, gapi: auth.gapi, accountEmail };
   const connected = await openWindow(shared, 200, false, true, options);
@@ -463,6 +482,7 @@ test('reconnect can remember the active Google account with consent and recover 
   disconnected.el('remember-google-account').checked = false;
   await disconnected.handlers['remember-google-account:change']();
   assert.equal(shared.getItem(accountKey), null);
+  assert.equal(shared.getItem(preferenceKey), 'false');
 });
 
 test('reconnect reuses a valid session saved by another tab without opening Google auth', async () => {
@@ -1232,6 +1252,35 @@ test('update app reloads even without a service worker', async () => {
   assert.equal(view.el('app-update-feedback').textContent, 'Reloading app…');
   assert.equal(view.el('header-meta').hidden, false);
   assert.equal(view.requests.length, 0);
+});
+
+test('Update app warms the new HTML, stylesheet and script URLs before navigation', async () => {
+  let release;
+  const assetGate = new Promise(resolve => { release = resolve; });
+  const view = await openWindow(storage(), 200, false, true, { assetGate, now: () => 123456 });
+  view.handlers['settings-open:click']();
+  view.el('app-assets').content.querySelectorAll = () => [
+    { getAttribute: name => name === 'href' ? 'assets/css/style.css' : null },
+    { getAttribute: name => name === 'src' ? 'assets/js/app.js' : null }
+  ];
+  const update = view.handlers['update-app:click']();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.navigatedTo(), undefined, 'current app remains visible while the downloads complete');
+  assert.equal(view.el('settings-dialog').hidden, false);
+  assert.deepEqual(view.requests.map(request => request.url), [
+    'https://example.com/annals/?view=library&_update=123456',
+    'https://example.com/annals/assets/css/style.css?v=123456',
+    'https://example.com/annals/assets/js/app.js?v=123456'
+  ]);
+  release();
+  await update;
+  assert.equal(view.navigatedTo(), view.requests[0].url);
+});
+
+test('the initial app interface is revealed when the initial view is ready', async () => {
+  const view = await openWindow(storage());
+  assert.equal('data-app-loading' in view.document.documentElement.attributes, false);
+  assert.equal(view.el('library').hidden, false);
 });
 
 test('the scan button opens and closes the camera in the same control', async () => {
