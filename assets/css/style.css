@@ -193,7 +193,7 @@ label {
 #upgrade-description { margin: 14px 0 22px; }
 .dialog-actions, .book-actions { justify-content: flex-end; }
 #upgrade-columns { line-height: 1.8; padding-left: 22px; }
-button.upgrade-button:enabled { --button-fill: var(--danger); --button-border: var(--button-fill); }
+button.upgrade-button:enabled { --button-fill: var(--danger); --button-border: var(--button-fill); color: white; }
 button.upgrade-button:enabled:hover { --button-fill: var(--danger-strong); }
 
 table th, table td { padding: 12px; border-bottom: 1px solid var(--field); }
