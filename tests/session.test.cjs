@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at','illustrator'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, locationHref = 'https://example.com/annals/?view=library' } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, displaySheet, locationHref = 'https://example.com/annals/?view=library' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
   const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
@@ -15,14 +15,32 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   document.documentElement.setAttribute('data-app-loading', '');
   el('check-result').hidden = true;
   let navigatedTo;
-  const window = { LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { replaceState: (...args) => { historyCalls.push(args); } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
+  const window = { removeEventListener() {}, LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { replaceState: (...args) => { historyCalls.push(args); } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
   window.visualViewport = visualViewport;
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
   window.navigator.permissions = cameraPermissions;
   const TestURL = class extends URL { static createObjectURL(value) { blobs.push(value); return URL.createObjectURL(value); } static revokeObjectURL(value) { URL.revokeObjectURL(value); } };
   let generatedId = 0;
-  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (assetGate && (url.includes('_update=') || url.includes('?v='))) await assetGate; if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, arrayBuffer: async () => new ArrayBuffer(0), json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : url.includes('fields=properties') ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1}}}, ...(loanSheetFor(url) ? [{properties:{title:'Loans',sheetId:0}}] : [])] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
+  const context = vm.createContext({ URL: TestURL, Blob, crypto: { randomUUID: () => 'generated-' + (++generatedId) }, Date: class extends Date { static now() { return now(); } }, document, window, localStorage: shared, sessionStorage: tabStorage, findDuplicateGroups: () => [], normalizeIsbn: require('../assets/js/isbn.js').normalizeIsbn, matchBook: () => ({kind:'exact', books:[]}), createLibraryScanner: () => { const scanner = { stops: 0, start: async (callback, onStatus) => { scanner.decoded = callback; onStatus?.('Starting camera…'); onStatus?.('Keep the entire barcode in view, including blank space at both ends. Hold steady in good light.'); }, scanFile: async () => null, hold: duration => { scanner.holdDuration = duration; }, stop: async () => { scanner.stops++; } }; scanners.push(scanner); return scanner; }, setTimeout: (fn, delay) => delay === 1000 ? refreshDelay(fn) : timers.push(Object.assign(fn, { delay })) - 1, clearTimeout: id => { if (id !== undefined) timers[id] = () => {}; }, fetch: async (url, options) => { requests.push({url, options}); if (displaySheet) {
+    if (url.includes("Settings") && url.includes("valueRenderOption=FORMULA")) {
+      await displaySheet.readGate;
+      return { ok: true, status: 200, json: async () => ({ values: [[displaySheet.value]] }) };
+    }
+    if (url.endsWith(":batchUpdate") && options?.method === "POST") {
+      const { requests: changes } = JSON.parse(options.body);
+      const add = changes.find(change => change.addSheet);
+      const write = changes.find(change => change.updateCells).updateCells;
+      if (add) {
+        assert.equal(add.addSheet.properties.title, 'Settings');
+        assert.equal(displaySheet.value, undefined, 'only create a Settings tab once');
+        displaySheet.id = add.addSheet.properties.sheetId;
+      }
+      assert.equal(write.start.sheetId, displaySheet.id);
+      displaySheet.value = write.rows[0].values[0].userEnteredValue.stringValue;
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+  } if (assetGate && (url.includes('_update=') || url.includes('?v='))) await assetGate; if (url.includes('capabilities(canEdit)') && permissionReady) await permissionReady; if (catalogGate && url.includes('/spreadsheets/' + createdSheet + '/values/')) await catalogGate; const status = typeof responseStatus === 'function' ? responseStatus(url, options) : responseStatus; const creating = options?.method === 'POST' && url.endsWith('/v4/spreadsheets'); return { ok: status === 200, status, arrayBuffer: async () => new ArrayBuffer(0), json: async () => creating ? { spreadsheetId: createdSheet, properties: { title: createdTitle } } : url.includes('/drive/v3/about?') ? { user: { emailAddress: accountEmail } } : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: editable } } : (url.includes('fields=properties') || url.includes('fields=sheets(properties(sheetId,title))')) ? { properties: {title: url.includes('/spreadsheets/' + createdSheet + '/') ? createdTitle : 'My library'}, sheets: [{properties: {title:'Books', gridProperties:{frozenRowCount:1},sheetId:0}}, ...(displaySheet?.value === undefined ? [] : [{properties:{title:'Settings',sheetId:displaySheet.id}}]), ...(loanSheetFor(url) ? [{properties:{title:'Loans',sheetId:0}}] : [])] } : { values: invalidSheet && url.includes('/spreadsheets/' + invalidSheet + '/') ? [['Title']] : [catalogHeaders, ...bookRows] } }; }, console });
   const lending = { states: [], state: null, actions: null, reads: [], resets: 0 };
   Object.assign(context, {
     createLoanView: actions => {
@@ -1599,4 +1617,184 @@ test('the page includes the follow-up accessibility and manifest fixes', () => {
   assert.ok(manifest.icons.some(icon => icon.purpose === 'maskable'));
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/style.css'), 'utf8');
   assert.match(css, /textarea:focus-visible/);
+});
+
+test('desktop and scan choices persist through Sheets across separate browser sessions', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const options = { displaySheet: {}, catalogHeaders: [...headers, 'rating'], bookRows: [['one', '', 'Book', ...Array(14).fill(''), 'Excellent']] };
+  const open = () => openWindow(storage({ [sheetKey]: 'sheet', [sessionKey]: shared.getItem(sessionKey) }), 200, false, true, options);
+  let view = await open();
+  const has = (section, name) => view.el(section + '-fields').children
+    .some(row => row.querySelectorAll('.field-tag').some(tag => tag.querySelector('span').textContent === name));
+  const columns = () => view.el('catalog-table').querySelectorAll('th')
+    .map(cell => cell.getAttribute('data-sort') || 'actions');
+  const defaults = ['title', 'author', 'illustrator', 'category', 'shelf_location', 'actions'];
+  assert.deepEqual(columns(), defaults);
+  assert.equal(view.el('library-display-save').disabled, false, 'first save is available');
+  view.el('field-picker').showModal = () => {};
+  view.el('field-picker').close = () => {};
+  view.el('desktop-fields').children[0].querySelectorAll('.field-remove').at(-1).onclick();
+  for (const [section, name] of [['desktop', 'Rating'], ['scan', 'Location']]) {
+    view.el(section + '-fields').children[0].querySelector('.field-add').onclick();
+    view.el('field-choices').children.find(button => button.textContent === name).onclick();
+  }
+  assert.ok(view.requests.every(request => !request.options?.method));
+  assert.match(view.el('library-settings-status').textContent, /Unsaved changes/);
+  assert.equal(view.el('display-unsaved').hidden, false);
+  await view.handlers['library-display-save:click']();
+  assert.equal(view.el('library-display-save').disabled, true);
+  assert.match(view.el('library-settings-status').textContent, /saved/);
+  assert.equal(view.el('display-unsaved').hidden, true);
+  view = await open();
+  assert.deepEqual(columns(), [...defaults.slice(0, -1), 'rating']);
+  assert.equal(view.el('catalog-rows').children[0].children.at(-1).textContent, 'Excellent');
+  assert.equal(has('scan', 'Rating'), false);
+  assert.equal(has('scan', 'Location'), true);
+  assert.equal(view.el('library-display-save').disabled, true);
+  view.el('field-picker').showModal = () => {};
+  view.el('field-picker').close = () => {};
+  view.el('scan-reset').onclick();
+  assert.equal(view.el('library-display-save').disabled, false);
+  view.el('scan-fields').children[0].querySelector('.field-add').onclick();
+  view.el('field-choices').children.find(button => button.textContent === 'Location').onclick();
+  assert.equal(view.el('library-display-save').disabled, true, 'returning to the saved layout clears the unsaved state');
+  assert.equal(view.el('display-unsaved').hidden, true);
+  view.el('desktop-reset').onclick();
+  assert.deepEqual(columns(), defaults);
+  assert.equal(has('scan', 'Location'), true);
+  view.el('scan-reset').onclick();
+  assert.equal(has('scan', 'Location'), false);
+  assert.ok(view.requests.every(request => !request.options?.method));
+});
+
+test('dragging Actions to the front moves cells and persists until reset', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const displaySheet = {};
+  const open = () => openWindow(shared, 200, false, true, { displaySheet, bookRows: [['one', '', 'Book']] });
+  let view = await open();
+  const list = view.el('desktop-fields');
+  const row = list.children[0];
+  row.getBoundingClientRect = () => ({ bottom: 60 });
+  const tags = row.querySelectorAll('.field-tag');
+  tags.forEach((tag, i) => {
+    tag.style = {};
+    tag.getBoundingClientRect = () => ({ top: 0, bottom: 44, width: 80, left: i * 80 });
+  });
+  view.window.requestAnimationFrame = () => 1;
+  view.window.cancelAnimationFrame = () => {};
+  const grip = tags[5].querySelector('.field-grip');
+  grip.setPointerCapture = () => {};
+  grip.onpointerdown({ button: 0, pointerId: 1, clientX: 420, clientY: 22 });
+  grip.onpointermove({ pointerId: 1, clientX: 5, clientY: 22 });
+  grip.onpointerup({ type: 'pointerup', pointerId: 1 });
+  assert.equal(list.children[0].querySelector('.field-tag').textContent.includes('Actions'), true);
+  await view.handlers['library-display-save:click']();
+  view = await open();
+  const cells = () => view.el('catalog-rows').children[0].children;
+  assert.ok(cells()[0].querySelector('[data-edit-book]'));
+  assert.equal(cells()[1].querySelector('.book-title-button').textContent, 'Book');
+  assert.equal(view.el('scan-fields').children[0].querySelector('.field-tag').querySelector('span').textContent, 'Title');
+  view.el('desktop-reset').onclick();
+  assert.ok(cells().at(-1).querySelector('[data-edit-book]'));
+});
+
+test('previous scan preferences seed the first shared save', async () => {
+  const displaySheet = {};
+  const shared = storage({
+    [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }),
+    'annas-annals-display-scan': JSON.stringify(['author', 'illustrator', 'title']),
+    'annas-annals-display-scan-order': JSON.stringify(['illustrator', 'author', 'title'])
+  });
+  let view = await openWindow(shared, 200, false, true, { displaySheet });
+  const layout = () => view.el('scan-fields').children.map(row =>
+    row.querySelectorAll('.field-tag').map(tag => tag.querySelector('span').textContent));
+  assert.deepEqual(layout(), [['Illustrator', 'Author'], ['Title']]);
+  view.el('scan-fields').children[0].querySelector('.field-grip').onkeydown({key: 'ArrowDown', preventDefault() {}});
+  await view.handlers['library-display-save:click']();
+  view = await openWindow(shared, 200, false, true, { displaySheet });
+  assert.deepEqual(layout(), [['Author'], ['Illustrator', 'Title']]);
+  view.el('scan-reset').onclick();
+  assert.deepEqual(layout(), [['Title'], ['Author', 'Illustrator'], ['Category', 'Year']]);
+});
+
+test('mobile library layout updates the card and preview independently and survives a reload', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const displaySheet = {};
+  const open = () => openWindow(shared, 200, true, true, {
+    displaySheet,
+    catalogHeaders: [...headers, 'rating'],
+    bookRows: [['one', '', 'Book', 'Writer', ...Array(13).fill(''), 'Excellent']]
+  });
+  let view = await open();
+  const text = id => view.el(id).children[0].querySelector('.book-details').children
+    .filter(item => !item.hidden).map(item => item.textContent);
+  const rows = () => view.el('mobile-fields').children;
+  const scan = view.el('scan-preview').children[0].textContent;
+  assert.deepEqual(text('books'), ['Book', 'Writer']);
+  rows()[1].querySelector('.field-grip').onkeydown({ key: 'ArrowUp', preventDefault() {} });
+  view.el('mobile-add-line').onclick();
+  view.el('field-picker').showModal = () => {};
+  view.el('field-picker').close = () => {};
+  rows().at(-1).querySelector('.field-add').onclick();
+  view.el('field-choices').children.find(choice => choice.textContent === 'Rating').onclick();
+  assert.deepEqual(text('mobile-preview'), ['Writer · Book', 'Rating: Excellent']);
+  assert.deepEqual(text('books'), text('mobile-preview'));
+  assert.equal(view.el('scan-preview').children[0].textContent, scan);
+  assert.equal(shared.getItem('annas-annals-display-desktop-lines'), null);
+  await view.handlers['library-display-save:click']();
+  view = await open();
+  assert.deepEqual(text('books'), ['Writer · Book', 'Rating: Excellent']);
+  view.el('mobile-reset').onclick();
+  assert.deepEqual(text('mobile-preview'), ['Book', 'Writer']);
+  assert.deepEqual(text('books'), text('mobile-preview'));
+});
+
+test('shared display settings are available to viewers and preserve unrelated Settings data', async () => {
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const displaySheet = { id: 17, value: JSON.stringify({
+    scan: [['title']],
+    mobile: [['title']],
+    desktop: [['title', 'publication_year']]
+  }) };
+  const viewer = await openWindow(shared, 200, false, false, { displaySheet });
+  assert.ok(hasPageElement('#settings-dialog > .display-group #library-display-save'));
+  assert.equal(viewer.el('library-display-save').disabled, true);
+  assert.deepEqual(viewer.el('catalog-table').querySelectorAll('th').map(cell => cell.getAttribute('data-sort')), ['title', 'publication_year']);
+  await viewer.handlers['library-display-save:click']();
+  assert.ok(viewer.requests.every(request => !request.options?.method));
+
+  displaySheet.value = 'Existing spreadsheet content';
+  const editor = await openWindow(shared, 200, false, true, { displaySheet });
+  assert.equal(editor.el('library-display-save').disabled, true);
+  assert.match(editor.el('library-settings-status').textContent, /unrecognized data/);
+  await editor.handlers['library-display-save:click']();
+  assert.equal(displaySheet.value, 'Existing spreadsheet content');
+  assert.ok(editor.requests.every(request => !request.options?.method));
+});
+
+test('desktop reload renders the last saved columns while Sheets is still loading', async () => {
+  const shared = storage({
+    [sheetKey]: 'sheet',
+    [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 })
+  });
+  const tabStorage = storage();
+  const displaySheet = {};
+  const open = () => openWindow(shared, 200, false, true, { tabStorage, displaySheet, bookRows: [['one', '', 'Book']] });
+  const first = await open();
+  first.el('desktop-fields').children[0].querySelectorAll('.field-remove').at(-1).onclick();
+  await first.handlers['library-display-save:click']();
+
+  // Another device changed the layout after this tab's last save.
+  const saved = JSON.parse(displaySheet.value);
+  displaySheet.value = JSON.stringify({ ...saved, desktop: [['title', 'publication_year']] });
+  let finishRead;
+  displaySheet.readGate = new Promise(resolve => { finishRead = resolve; });
+  const reloaded = await open();
+  const columns = () => reloaded.el('catalog-table').querySelectorAll('th')
+    .map(cell => cell.getAttribute('data-sort') || 'actions');
+  assert.equal(reloaded.el('catalog-table').hidden, false);
+  assert.deepEqual(columns(), ['title', 'author', 'illustrator', 'category', 'shelf_location']);
+  finishRead();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(columns(), ['title', 'publication_year']);
 });

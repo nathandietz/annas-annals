@@ -140,6 +140,63 @@
     </script>
   </head>
   <body>
+    <template id="field-option-template">
+      <div class="field-tag">
+        <button
+          type="button"
+          class="plain-button field-grip"
+          title="Drag or use arrow keys to move"
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+        >
+          <span>Field</span>
+        </button>
+        <button type="button" class="plain-button field-remove">×</button>
+      </div>
+    </template>
+    <template id="field-line-template">
+      <div class="field-line">
+        <span class="line-number muted"></span>
+        <div class="field-tags"></div>
+        <button type="button" class="plain-button line-remove">×</button>
+      </div>
+    </template>
+    <template id="field-add-template">
+      <button type="button" class="plain-button field-add">+ Add field</button>
+    </template>
+    <template id="field-choice-template"
+      ><button type="button" class="secondary">Field</button></template
+    >
+    <template id="catalog-column-template">
+      <table>
+        <colgroup>
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" data-sort="title">
+              <button class="plain-button sort-button" type="button">
+                <span data-sort-label>Title</span>
+                <span
+                  class="body-text muted material-symbol sort-indicator"
+                  aria-hidden="true"
+                  >unfold_more</span
+                >
+              </button>
+              <span
+                class="column-resize"
+                title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize Title and Author columns"
+                tabindex="0"
+              ></span>
+            </th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+      </table>
+    </template>
+    <template id="catalog-cell-template"><td></td></template>
     <template id="book-row-template">
       <tr class="book-row">
         <td>
@@ -153,10 +210,6 @@
             </div>
           </div>
         </td>
-        <td data-book="author"></td>
-        <td data-book="publisher"></td>
-        <td data-book="category"></td>
-        <td data-book="shelf_location"></td>
         <td class="single-line list-actions">
           <button
             class="secondary icon-button"
@@ -170,6 +223,7 @@
         </td>
       </tr>
     </template>
+    <template id="card-line-template"><p></p></template>
     <template id="book-card-template">
       <article class="book">
         <div class="book-content">
@@ -180,9 +234,6 @@
                 Book title
               </button>
             </h3>
-            <p data-book="author"></p>
-            <p data-book="shelf_location"></p>
-            <p data-book="series"></p>
             <p class="duplicate-reason" hidden></p>
           </div>
         </div>
@@ -215,7 +266,6 @@
             <small class="small-text muted" data-book="edition"></small>
           </span>
         </button>
-        <p class="semibold medium-text owned-shelf"></p>
       </div>
     </template>
     <template id="lookup-suggestion-template">
@@ -657,100 +707,9 @@
           <p id="library-empty" class="muted empty-state" hidden></p>
           <div id="books" class="books"></div>
           <table id="catalog-table" hidden>
-            <colgroup>
-              <col />
-              <col />
-              <col />
-              <col />
-              <col />
-              <col />
-            </colgroup>
+            <colgroup></colgroup>
             <thead>
-              <tr>
-                <th scope="col" data-sort="title">
-                  <button class="plain-button sort-button" type="button">
-                    <span data-sort-label>Title</span>
-                    <span
-                      class="body-text muted material-symbol sort-indicator"
-                      aria-hidden="true"
-                      >unfold_more</span
-                    >
-                  </button>
-                  <span
-                    class="column-resize"
-                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize Title and Author columns"
-                    tabindex="0"
-                  ></span>
-                </th>
-                <th scope="col" data-sort="author">
-                  <button class="plain-button sort-button" type="button">
-                    <span data-sort-label>Author</span>
-                    <span
-                      class="body-text muted material-symbol sort-indicator"
-                      aria-hidden="true"
-                      >unfold_more</span
-                    >
-                  </button>
-                  <span
-                    class="column-resize"
-                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize Author and Publisher columns"
-                    tabindex="0"
-                  ></span>
-                </th>
-                <th scope="col" data-sort="publisher">
-                  <button class="plain-button sort-button" type="button">
-                    <span data-sort-label>Publisher</span>
-                    <span
-                      class="body-text muted material-symbol sort-indicator"
-                      aria-hidden="true"
-                      >unfold_more</span
-                    >
-                  </button>
-                  <span
-                    class="column-resize"
-                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize Publisher and Category columns"
-                    tabindex="0"
-                  ></span>
-                </th>
-                <th scope="col" data-sort="category">
-                  <button class="plain-button sort-button" type="button">
-                    <span data-sort-label>Category</span>
-                    <span
-                      class="body-text muted material-symbol sort-indicator"
-                      aria-hidden="true"
-                      >unfold_more</span
-                    >
-                  </button>
-                  <span
-                    class="column-resize"
-                    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize Category and Location columns"
-                    tabindex="0"
-                  ></span>
-                </th>
-                <th scope="col" data-sort="shelf_location">
-                  <button class="plain-button sort-button" type="button">
-                    <span data-sort-label>Location</span>
-                    <span
-                      class="body-text muted material-symbol sort-indicator"
-                      aria-hidden="true"
-                      >unfold_more</span
-                    >
-                  </button>
-                </th>
-                <th scope="col">Actions</th>
-              </tr>
+              <tr></tr>
             </thead>
             <tbody id="catalog-rows"></tbody>
           </table>
@@ -1006,6 +965,89 @@
             <input id="show-fallback-covers" type="checkbox" role="switch" />
           </label>
         </section>
+        <section
+          class="section-divider settings-group display-group"
+          aria-labelledby="display-heading"
+        >
+          <div class="display-settings-heading">
+            <h3 id="display-heading">Display settings</h3>
+            <span id="display-unsaved" class="display-unsaved" hidden>
+              Unsaved changes
+            </span>
+          </div>
+          <p class="hint">
+            Changes appear immediately as a preview. Save to keep them and sync
+            them across devices.
+          </p>
+          <div id="library-display-editors">
+            <details class="display-settings" id="scan-settings">
+              <summary class="semibold">
+                Scan <span class="muted small-text" id="scan-count"></span>
+              </summary>
+              <p class="hint">
+                Drag tags within or between lines. Empty fields are skipped.
+              </p>
+              <div id="scan-fields"></div>
+              <button class="plain-button" type="button" id="scan-add-line">
+                + Add line
+              </button>
+              <p class="hint" id="scan-preview-label">Live preview</p>
+              <div id="scan-preview" aria-live="polite"></div>
+              <button class="plain-button" type="button" id="scan-reset">
+                Reset scan defaults
+              </button>
+            </details>
+            <details class="display-settings" id="mobile-settings">
+              <summary class="semibold">
+                Mobile library
+                <span class="muted small-text" id="mobile-count"></span>
+              </summary>
+              <p class="hint">
+                Drag tags within or between lines. Empty fields are skipped.
+              </p>
+              <div id="mobile-fields"></div>
+              <button class="plain-button" type="button" id="mobile-add-line">
+                + Add line
+              </button>
+              <p class="hint" id="mobile-preview-label">Live preview</p>
+              <div id="mobile-preview" aria-live="polite"></div>
+              <button class="plain-button" type="button" id="mobile-reset">
+                Reset mobile library defaults
+              </button>
+            </details>
+            <details class="display-settings" id="desktop-settings">
+              <summary class="semibold">
+                Desktop library
+                <span class="muted small-text" id="desktop-count"></span>
+              </summary>
+              <p class="hint">
+                Drag tags to arrange columns from left to right.
+              </p>
+              <div id="desktop-fields"></div>
+              <button class="plain-button" type="button" id="desktop-reset">
+                Reset desktop library defaults
+              </button>
+            </details>
+          </div>
+          <p id="library-settings-status" class="hint" role="status"></p>
+          <button
+            id="library-display-save"
+            type="button"
+            aria-describedby="library-settings-status"
+            disabled
+          >
+            Save display settings
+          </button>
+        </section>
+        <dialog id="field-picker" aria-labelledby="picker-heading">
+          <div class="picker-heading">
+            <h2 id="picker-heading">Add field</h2>
+            <button type="button" class="plain-button" id="picker-close">
+              Cancel
+            </button>
+          </div>
+          <div id="field-choices"></div>
+        </dialog>
         <section
           id="settings-library-tools"
           class="section-divider settings-group"

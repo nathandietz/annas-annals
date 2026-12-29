@@ -25,7 +25,7 @@ main {
 }
 h1, h2, h3 { font-family: inherit; color: var(--ink); margin: 0; }
 
-.book-details, .owned-book, .owned-shelf, .lookup-suggestion, .header-meta, .page-title, .check-result, #form-status, #book-details-heading, .book-detail-section dd, #book-details-description, .connect-button {
+.book-details, .owned-book, .lookup-suggestion, .header-meta, .page-title, .check-result, #form-status, #book-details-heading, .book-detail-section dd, #book-details-description, .connect-button {
   overflow-wrap: anywhere;
 }
 
@@ -265,6 +265,70 @@ table .sort-button:focus-visible { outline-offset: 4px; }
 .mobile-sort label, .catalog-filter label {
   margin: 0; font-size: 14px; color: var(--ink);
   letter-spacing: normal; text-transform: none;
+}
+
+@media (width > 700px) {
+  #mobile-preview .book-content { align-items: center; gap: 12px; margin: 0; }
+  #mobile-preview .book h3 { margin-bottom: 4px; }
+}
+
+.display-settings { border-top: var(--divider); padding: 12px 0; }
+.display-settings summary { cursor: pointer; }
+.display-settings > button { margin-top: 6px; }
+
+
+.display-settings summary span { float: right; font-weight: 400; }
+.field-line, .field-tag, .field-tags, .picker-heading { display: flex; align-items: center; }
+.field-line { padding: 6px 0; gap: 8px; border-bottom: var(--divider); }
+.line-number { font-size: 12px; min-width: 36px; }
+.field-tags, #field-choices { flex-wrap: wrap; gap: 6px; }
+.field-tags { flex: 1; min-width: 0; }
+
+.field-tag {
+  max-width: 100%; background: white; border-radius: 12px;
+  border: var(--divider); position: relative;
+}
+
+.field-grip, .field-remove, .line-remove, .field-add {
+  padding: 0 8px; min-height: 36px; font-size: 13px;
+}
+
+.field-grip {
+  touch-action: none; user-select: none; cursor: grab;
+  color: var(--ink); padding-right: 0; overflow-wrap: anywhere;
+}
+
+.field-grip::before { content: "⠿"; margin-right: 4px; color: var(--muted); }
+.field-remove, .line-remove { font-size: 18px; color: var(--muted); }
+.field-add { border: 1px dashed var(--separator); border-radius: 12px; }
+
+.field-add.compact-add { min-width: 36px; font-size: 18px; }
+
+.field-tag.dragging {
+  z-index: 2; pointer-events: none;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+.drop-before { box-shadow: -3px 0 var(--accent); }
+.field-line.drop-line { background: var(--field); }
+.picker-heading { justify-content: space-between; }
+#field-choices { display: flex; padding-top: 10px; }
+#mobile-preview, #scan-preview { background: white; padding: 12px; border-radius: 12px; }
+
+#mobile-preview {
+  --card-copy-size: 13px;
+  --card-title-size: 16px;
+}
+
+#mobile-preview .book-content { position: relative; }
+#mobile-preview, #scan-preview .owned-book { pointer-events: none; }
+
+@media (width <= 700px) {
+  #field-picker {
+    margin: auto 0 0; width: 100%; max-width: none;
+    max-height: 70dvh; border-radius: 20px 20px 0 0;
+    padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+  }
 }
 
 #check-isbn-form > label, #editor .book-fields > label, #check-isbn-error { margin: 0; }
@@ -585,7 +649,7 @@ button.owned-book { gap: 12px; text-align: left; padding: 0; }
 }
 .owned-book::after, .book-content::after { content: ""; color: var(--muted); }
 .owned-book::after { margin-left: auto; }
-.owned-shelf { margin: 11px 0 0; }
+#scan-preview .owned-book::after { display: none; }
 
 /* Library controls */
 .toolbar { gap: 13px; padding: 10px 0; }
@@ -603,6 +667,19 @@ button.owned-book { gap: 12px; text-align: left; padding: 0; }
 .settings-group { margin: 0 0 14px; padding: 16px 0; }
 #settings-title + .settings-group { border-top: 0; }
 .settings-group h3 { margin: 0 0 14px; }
+
+.display-settings-heading {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  margin-bottom: 14px;
+}
+
+.display-settings-heading h3 { margin: 0; }
+
+.display-unsaved {
+  padding: 3px 8px; border-radius: 999px;
+  background: var(--danger); color: white;
+  font-size: 12px; font-weight: 600;
+}
 .settings-action-row { margin-block-end: 8px; }
 .settings-action-row button { flex: 1 1 0; }
 

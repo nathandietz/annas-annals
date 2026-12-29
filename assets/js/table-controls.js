@@ -68,7 +68,7 @@ function createTableControls(catalogTable, { storageKey, onSort }) {
     };
   }
 
-  for (const [index, header] of sortHeaders.entries()) {
+  for (const [index, header] of columnHeaders.entries()) {
     const handle = header.querySelector('.column-resize');
     if (!handle) continue;
     let drag;
@@ -128,6 +128,7 @@ function createTableControls(catalogTable, { storageKey, onSort }) {
   }
 
   window.addEventListener('resize', restoreColumnWidths);
+  function dispose() { window.removeEventListener('resize', restoreColumnWidths); }
 
   function updateSort(field = sortField, direction = sortDirection) {
     sortField = field;
@@ -145,5 +146,5 @@ function createTableControls(catalogTable, { storageKey, onSort }) {
     }
   }
 
-  return { restore: restoreColumnWidths, updateSort, resetWidths: resetColumnWidths };
+  return { dispose, restore: restoreColumnWidths, updateSort, resetWidths: resetColumnWidths };
 }

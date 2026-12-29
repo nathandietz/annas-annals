@@ -34,7 +34,7 @@ async function fixture({ initialRow, additionalRows = [], legacy = false, extraD
   installTemplates(element);
   const localStorage = { getItem: key => key === 'annas-annals-show-covers' ? 'true' : key === 'annas-annals-sheet-id' ? 'sheet-id' : key === 'annas-annals-google-session' ? JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }) : null, setItem() {}, removeItem() {} };
   const sessionStorage = { getItem: () => JSON.stringify({ token: 'token', expiresAt: Date.now() + 60000 }), setItem() {}, removeItem() {} };
-  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0, gridProperties: { columnCount } } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
+  const context = vm.createContext({ document: { getElementById: element, createElement: tag => element('created-' + tag + '-' + Math.random()) }, window: { requestAnimationFrame: () => 1, cancelAnimationFrame() {}, LIBRARY_CONFIG: {apiKey:'test-key'}, navigator: { clipboard }, confirm: confirmDiscard, matchMedia: query => ({ matches: mobile && query === '(max-width: 700px)' }), addEventListener() {}, removeEventListener() {} }, localStorage, sessionStorage, createLibraryScanner: () => ({ stop: async () => {} }), normalizeIsbn, matchBook, findDuplicateGroups, setTimeout: (fn, delay) => { if (delay === 250) graceTimer = fn; if (delay === 1500) copyFeedbackTimer = fn; if (delay === 1000) queueMicrotask(fn); return fn; }, clearTimeout: timer => { if (timer === graceTimer) graceTimer = undefined; }, crypto: { randomUUID: () => 'new-id' }, fetch: async (url, options) => { requests.push({ url, options }); if (googleFails && url.includes('googleapis.com/books/')) throw new Error('unavailable'); if (deferGoogle && url.includes('googleapis.com/books/')) return googleWait; if (deferLookup && url.includes('openlibrary.org')) return lookupWait; if (deleteGate && url.includes('batchClear')) await deleteGate; if (writeGate && url.includes('values:batchUpdate')) await writeGate; if (url.includes(':append') && options?.body) { if (appendStatus !== 200) return { ok: false, status: appendStatus, json: async () => ({}) }; addedRows.push(JSON.parse(options.body).values[0]); } if (url.includes('batchClear') && options?.body) { if (deleteStatus !== 200) return { ok: false, status: deleteStatus, json: async () => ({}) }; row = headers.map(() => ''); if (afterClear) row = afterClear(row) || row; } return { ok: true, json: async () => url.includes('googleapis.com/books/') ? {items:googleData ? [{volumeInfo:googleData}] : []} : url.includes('openlibrary.org/api/books') ? { 'ISBN:9780140328721': bookData } : url.includes('openlibrary.org/books/') ? editionData : url.includes('openlibrary.org/works/') ? workData : url.includes('capabilities(canEdit)') ? { capabilities: { canEdit: true } } : url.includes('fields=properties') ? { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Books', gridProperties: { frozenRowCount: 1 } } }] } : url.includes('fields=sheets') ? { sheets: [{ properties: { title: 'Books', sheetId: 0, gridProperties: { columnCount } } }] } : { values: [headers.slice(), row.slice(), ...addedRows.map(added => added.slice())] } }; }, console });
   Object.assign(context, {
     createLoanView: () => ({ render() {}, reset() {} }),
     loanSheet: {
@@ -337,12 +337,12 @@ test('book details follow an edge swipe and settle back or dismiss on release', 
   assert.equal(editor.open, false);
 });
 
-test('cards show identification and shelf information while details retain the other fields', async () => {
+test('mobile cards default to title and author while details retain the other fields', async () => {
   const f = await fixture({
     initialRow: ['id-1','9780306406157','Original','Author','English','Notes','2026-01-01','Publisher','1991','Top shelf','Fiction','Description','Series','2','240','2026-01-01']
   });
   const details = f.element('books').children[0].children[0].children.find(child => child.classList.contains('book-details'));
-  assert.deepEqual(details.children.filter(child => !child.hidden).map(child => child.textContent), ['Original','Author','Shelf: Top shelf','Series · Vol. 2']);
+  assert.deepEqual(details.children.filter(child => !child.hidden).map(child => child.textContent), ['Original','Author']);
   f.element('books').children[0].onclick();
   assert.equal(f.form.elements.publisher.value, 'Publisher');
   assert.equal(f.form.elements.category.value, 'Fiction');
@@ -369,7 +369,7 @@ test('catalog list binds HTML template fields, sort controls, and literal titles
   const row = () => table().querySelector('tbody').children[0];
   assert.equal(row().querySelector('.book-title-button').textContent, title);
   assert.equal(row().querySelector('.book-title-button').children.length, 0);
-  assert.equal(row().querySelector('[data-book="publisher"]').textContent, '—');
+  assert.equal(row().children[2].textContent, '—');
   titleHeader().querySelector('button').onclick();
   assert.equal(titleHeader().getAttribute('aria-sort'), 'ascending');
   titleHeader().querySelector('button').onclick();
@@ -558,8 +558,8 @@ test('a possible match shows the owned edition and saves the scanned edition dir
   assert.equal(result.children[1].textContent, 'Same title and author, different ISBN');
   assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
   assert.equal(result.children[2].hidden, true);
-  assert.ok(contents.some(child => child.textContent.includes('Owned Publisher') && child.textContent.includes('9780306406157')));
-  assert.ok(contents.some(child => child.textContent === 'Living room · Shelf 2'));
+  assert.ok(contents.some(child => child.textContent === '1991'));
+  assert.ok(!result.textContent.includes('Living room'));
   const add = resultAddButton(result);
   assert.equal(add.textContent, 'Add this edition');
   const saving = add.onclick();
@@ -689,8 +689,8 @@ test('a manual ISBN check replaces a pending result and finds an exact match wit
   assert.equal(result.children[1].textContent, 'Same ISBN in your library');
 });
 
-test('an exact match shows one ISBN and keeps the owned book and any recorded shelf', async () => {
-  const f = await fixture({ initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', '', '', '2026-01-01', 'Puffin', '1988', 'Top shelf'] });
+test('an exact match shows one ISBN and shows the default scan fields', async () => {
+  const f = await fixture({ initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', '', '', '2026-01-01', 'Puffin', '1988', 'Top shelf', 'Fiction', '', '', '', '', '', 'Quentin Blake'] });
   const result = await scanMatilda(f);
   const [heading, detail, , editions] = result.children;
   assert.equal(heading.textContent, 'Match Found');
@@ -698,9 +698,10 @@ test('an exact match shows one ISBN and keeps the owned book and any recorded sh
   assert.equal(f.element('check-preview-isbn').textContent, 'ISBN-13: 9780140328721');
   assert.equal(f.element('check-preview-isbn').hidden, false);
   assert.equal(editions.querySelector('h3').hidden, true);
-  assert.equal(editions.querySelector('[data-book="edition"]').textContent, 'Puffin · 1988');
+  assert.equal(editions.querySelector('[data-book="edition"]').textContent, 'Fiction · 1988');
   assert.equal(editions.querySelector('strong').textContent, 'Matilda');
-  assert.equal(editions.querySelector('.owned-shelf').textContent, 'Top shelf');
+  assert.equal(editions.querySelector('[data-book="author"]').textContent, 'Roald Dahl · Quentin Blake');
+  assert.ok(!editions.textContent.includes('Top shelf'));
 });
 
 test('the preview button copies only the ISBN digits and confirms the copy', async () => {
@@ -1151,4 +1152,44 @@ test('arrow-key shortcuts focus the new book title without highlighting navigati
   assert.equal(focused, 'previous-book');
   f.handlers['editor:keydown']({ key: 'ArrowLeft', preventDefault() {} });
   assert.equal(focused, 'book-details-title');
+});
+
+test('scan can show a custom column and hide the title without empty separators', async () => {
+  const f = await fixture({
+    customHeaders: ['rating'],
+    initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', ...Array(13).fill(''), 'Excellent']
+  });
+  const rows = f.element('scan-fields');
+  rows.children[0].querySelector('.field-remove').onclick();
+  rows.children[1].querySelector('.field-add').onclick();
+  assert.equal(f.element('field-picker').open, true);
+  f.element('field-choices').children.find(choice => choice.textContent === 'Rating').onclick();
+  assert.equal(f.element('field-picker').open, false);
+  assert.equal(f.element('scan-preview').children[0].querySelector('small').textContent, 'Rating: Excellent');
+  const result = await scanMatilda(f);
+  const match = result.querySelector('.owned-book');
+  assert.equal(match.querySelector('strong').textContent, 'Roald Dahl');
+  assert.equal(match.querySelector('small').textContent, 'Rating: Excellent');
+  assert.ok(!match.textContent.includes('Matilda'));
+});
+
+test('moving tags to a new line keeps the preview and actual scan identical', async () => {
+  const f = await fixture({
+    initialRow: ['id-1', '9780140328721', 'Matilda', 'Roald Dahl', ...Array(12).fill(''), 'Quentin Blake']
+  });
+  const lines = f.element('scan-fields');
+  f.element('scan-add-line').onclick();
+  assert.equal(lines.children.length, 4);
+  const grip = lines.children[1].querySelectorAll('.field-grip')[1];
+  grip.setPointerCapture = () => {};
+  const tag = lines.children[1].querySelectorAll('.field-tag')[1];
+  tag.style = {};
+  lines.children.forEach((row, index) => { row.getBoundingClientRect = () => ({ bottom: (index + 1) * 60 }); });
+  grip.onpointerdown({ button: 0, pointerId: 1, clientX: 80, clientY: 80 });
+  grip.onpointermove({ pointerId: 1, clientX: 50, clientY: 210 });
+  grip.onpointerup({ type: 'pointerup', pointerId: 1 });
+  const preview = f.element('scan-preview').children[0].querySelector('.owned-book');
+  assert.deepEqual(preview.querySelectorAll('small').map(node => node.textContent), ['Roald Dahl', 'Quentin Blake']);
+  const match = (await scanMatilda(f)).querySelector('.owned-book');
+  assert.equal(match.textContent, preview.textContent);
 });
