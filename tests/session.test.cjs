@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at','illustrator'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
-async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, displaySheet, locationHref = 'https://example.com/annals/?view=library' } = {}) {
+async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, displaySheet, locationHref = 'https://example.com/annals/' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
   const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
   const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
@@ -15,7 +15,7 @@ async function openWindow(shared, responseStatus = 200, mobile = false, editable
   document.documentElement.setAttribute('data-app-loading', '');
   el('check-result').hidden = true;
   let navigatedTo;
-  const window = { removeEventListener() {}, LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { replaceState: (...args) => { historyCalls.push(args); } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
+  const window = { removeEventListener() {}, LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { pushState: (_state, _title, href) => { window.location.href = href; }, replaceState: (...args) => { historyCalls.push(args); window.location.href = args[2]; } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
   window.visualViewport = visualViewport;
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
@@ -1072,7 +1072,7 @@ test('disconnected navigation defaults to Library with a disabled search', async
   const shared = storage({ 'annas-annals-main-view': 'scan' });
   const view = await openWindow(shared, 200, true);
   assert.equal(view.el('mode-toggle').hidden, false);
-  assert.equal(view.el('mode-library').attributes['aria-pressed'], 'true');
+  assert.equal(view.el('mode-library').attributes['aria-current'], 'page');
   assert.equal(view.el('library').hidden, false);
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('search').disabled, true);
@@ -1197,6 +1197,22 @@ test('the selected main view is restored when the page is reopened', async () =>
   assert.equal(third.el('settings-dialog').hidden, false);
 });
 
+test('view query links keep separate browser tabs on separate views', async () => {
+  for (const [id, view] of [['mode-scan', 'scan'], ['mode-library', 'library'], ['mode-loans', 'loans'], ['settings-open', 'settings']]) {
+    assert.ok(hasPageElement(`#mode-toggle a#${id}[href="?view=${view}"]`));
+  }
+  const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
+  const scan = await openWindow(shared, 200, true, true, { locationHref: 'https://example.com/annals/?view=scan' });
+  const library = await openWindow(shared, 200, true, true, { locationHref: 'https://example.com/annals/?view=library' });
+  let prevented = false;
+  scan.handlers['mode-library:click']({ button: 0, metaKey: true, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, 'modified clicks remain native link actions');
+  assert.equal(scan.el('scan-view').hidden, false);
+  assert.equal(library.el('library').hidden, false);
+  assert.equal(scan.el('library').hidden, true);
+  assert.equal(library.el('scan-view').hidden, true);
+});
+
 test('the new library dialog tracks the visible viewport while it is open', async () => {
   const visualViewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0 });
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
@@ -1242,7 +1258,7 @@ test('update app removes a legacy service worker and reloads the same URL', asyn
   assert.equal(unregistered, true, 'the removed worker is unregistered');
   assert.equal(view.el('app-update-feedback').textContent, 'Reloading app…');
   const url = new URL(view.navigatedTo());
-  assert.equal(url.pathname, '/annals/'); assert.equal(url.searchParams.get('view'), 'library');
+  assert.equal(url.pathname, '/annals/'); assert.equal(url.searchParams.get('view'), 'settings');
   assert.ok(url.searchParams.has('_update'));
 });
 
@@ -1286,7 +1302,7 @@ test('Update app warms the new HTML, stylesheet and script URLs before navigatio
   assert.equal(view.navigatedTo(), undefined, 'current app remains visible while the downloads complete');
   assert.equal(view.el('settings-dialog').hidden, false);
   assert.deepEqual(view.requests.map(request => request.url), [
-    'https://example.com/annals/?view=library&_update=123456',
+    'https://example.com/annals/?view=settings&_update=123456',
     'https://example.com/annals/assets/css/style.css?v=123456',
     'https://example.com/annals/assets/js/app.js?v=123456'
   ]);

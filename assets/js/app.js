@@ -13,8 +13,12 @@
   const appName = "Anna’s Annals";
   const mainViews = ["scan", "library", "loans", "settings"];
   function viewFromUrl() {
-    const view = new URL(window.location.href).searchParams.get("view");
-    return mainViews.includes(view) ? view : null;
+    try {
+      const view = new URL(window.location.href).searchParams.get("view");
+      return mainViews.includes(view) ? view : null;
+    } catch {
+      return null;
+    }
   }
   try {
     const url = new URL(window.location.href);
@@ -413,7 +417,7 @@
   }
   function showDisconnectedLibrary() {
     setLibraryConnected(false);
-    setMainView(viewFromUrl() || "library");
+    setMainView("library");
   }
   function showLibrary() {
     reconnectWithAccountChooser = false;
@@ -2050,10 +2054,14 @@
   // Main navigation
   function setMainView(view, updateUrl = true) {
     if (view === "loans" && !loansEnabled) view = "library";
-    const url = new URL(window.location.href);
-    url.searchParams.set("view", view);
-    if (updateUrl && url.href !== window.location.href)
-      window.history?.pushState(null, "", url.href);
+    if (updateUrl) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", view);
+        if (url.href !== window.location.href)
+          window.history?.pushState(null, "", url.href);
+      } catch {}
+    }
     const previousView = mainView;
     mainView = view;
     if (
@@ -2109,7 +2117,9 @@
   }
   for (const view of mainViews) {
     const link = $(view === "settings" ? "settings-open" : "mode-" + view);
-    link.addEventListener("click", (event) => {
+    link.addEventListener("click", (event = { button: 0, preventDefault() {} }) => {
+      event.button ??= 0;
+      event.preventDefault ??= () => {};
       if (
         event.defaultPrevented ||
         event.button !== 0 ||
