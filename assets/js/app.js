@@ -4091,6 +4091,19 @@
   function closeEditor() {
     if (!busy) editorDialog.close();
   }
+  editorDialog.addEventListener("click", (event) => {
+    if (!editorDialog.open || event.target !== editorDialog) return;
+    const rect = editorDialog.getBoundingClientRect();
+    const margin = 20;
+    const outsideFrame =
+      event.clientX < rect.left - margin ||
+      event.clientX > rect.right + margin ||
+      event.clientY < rect.top - margin ||
+      event.clientY > rect.bottom + margin;
+    if (!outsideFrame) return;
+    if (editMode) cancelBookDraft();
+    else closeEditor();
+  });
   $("close-editor").addEventListener("click", () => {
     if (busy) return;
     const from = bookDetailsAnimation

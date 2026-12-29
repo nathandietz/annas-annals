@@ -248,7 +248,7 @@ table .sort-button:focus-visible { outline-offset: 4px; }
 .book-intro { grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .book-intro:has(> .details-cover:not([hidden])) { grid-template-columns: auto minmax(0, 1fr); }
 #book-details-heading { align-self: start; }
-#book-details-title { font-size: clamp(26px, 8vw, 38px); letter-spacing: -0.025em; line-height: 1.06; }
+#book-details-title { margin-block-start: 0; font-size: clamp(26px, 8vw, 38px); letter-spacing: -0.025em; line-height: 1.06; }
 #book-details-author, #book-details-illustrator, #book-details-summary { margin: 8px 0 0; }
 .semibold { font-weight: 650; }
 .book-detail-section { padding-top: 14px; }
@@ -647,7 +647,9 @@ button.upgrade-button:enabled:hover, table .sort-button:hover, .book-title-butto
 .owned-editions.exact-match { margin-top: 10px; padding-top: 0; border-top: 0; }
 .owned-editions h3 { margin: 0 0 9px; }
 .owned-edition + .owned-edition { margin-top: 12px; padding-top: 12px; }
-button.owned-book { gap: 12px; text-align: left; padding: 0; }
+button.owned-book { align-items: flex-start; gap: 12px; text-align: left; padding: 0; }
+.owned-book::after { align-self: center; }
+.owned-book strong { line-height: 1; margin-block-start: -0.2em; }
 .owned-book small { margin-top: 4px; }
 
 .book-navigation-arrow, .owned-book::after, .book-content::after {
@@ -930,7 +932,7 @@ button.secondary, #save:disabled {
 .book-navigation-label { display: none; }
 
 @media (width > 700px) {
-  #editor.view-mode { inset-block: 5dvh auto; margin-block: 0; max-height: 90dvh; }
+  #editor { inset-block: 5dvh auto; margin-block: 0; max-height: 90dvh; }
 
   #editor.view-mode #book-form {
     display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
