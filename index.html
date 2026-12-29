@@ -1101,7 +1101,12 @@
         <form id="book-form">
           <div class="bottom-divider dialog-header control-group">
             <button type="button" id="close-editor" class="secondary" hidden>
-              ‹ Library
+              <span
+                id="close-editor-arrow"
+                class="book-navigation-arrow"
+                aria-hidden="true"
+              ></span>
+              <span id="close-editor-label">Library</span>
             </button>
             <button
               id="cancel-edit"
@@ -1354,6 +1359,31 @@
               </details>
             </div>
           </div>
+          <nav id="book-navigation" aria-label="Browse books" hidden>
+            <button
+              id="previous-book"
+              type="button"
+              aria-label="Previous book"
+              aria-keyshortcuts="ArrowLeft"
+            >
+              <span class="book-navigation-arrow" aria-hidden="true"></span>
+              <span class="book-navigation-label">Previous</span>
+            </button>
+            <span
+              id="book-navigation-position"
+              class="muted"
+              aria-live="polite"
+            ></span>
+            <button
+              id="next-book"
+              type="button"
+              aria-label="Next book"
+              aria-keyshortcuts="ArrowRight"
+            >
+              <span class="book-navigation-label">Next</span>
+              <span class="book-navigation-arrow" aria-hidden="true"></span>
+            </button>
+          </nav>
         </form>
       </dialog>
       <dialog id="loan-dialog" aria-labelledby="loan-dialog-title">

@@ -120,6 +120,8 @@ While the OAuth app is in **Testing**, the test-user list controls who can conne
 
 The search box on **Library** searches titles, authors, illustrators, ISBNs, shelf locations, categories, series names, descriptions, and your personal notes. Searches are case-insensitive and work in both the table and card layouts. For example, searching for `anna` also finds a book with `Hi Anna` in its Notes field. ISBN searches work with or without spaces and hyphens.
 
+Open any book from **Library** and use the previous and next arrows to browse the current search results in their displayed order without closing book details. Navigation wraps from the last book to the first and vice versa. On desktop, the detail header stays anchored, the arrows are in the header, and you can also use the left and right arrow keys. On mobile, the arrows stay at the bottom of the screen.
+
 ISBN scans and **Find book details** fill the optional Illustrator field when Open Library has an explicit illustrator credit for the edition. Google Books does not expose a separate illustrator field. Book details show “Illustrated by” below the author when a name is saved. You can also enter or correct the illustrator in Edit book. Existing libraries can use **Settings → Update library** to add the `illustrator` column; existing entries are not automatically backfilled.
 
 ### Force Reload App

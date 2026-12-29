@@ -8,7 +8,7 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, preIllustrator = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = true, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
+async function fixture({ initialRow, additionalRows = [], legacy = false, extraData = false, nine = false, preIllustrator = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = true, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
@@ -18,7 +18,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
   if (nine) headers.splice(9);
   if (preIllustrator) headers.pop();
   if (customHeaders.length) headers.push(...customHeaders);
-  const addedRows = [];
+  const addedRows = additionalRows.map(row => row.slice());
   let row = initialRow || ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', ...(extraData ? ['occupied'] : [])];
   if (reordered) { [headers[0], headers[2]] = [headers[2], headers[0]]; [row[0], row[2]] = [row[2], row[0]]; }
   function swapHeaders(left, right) {
@@ -388,7 +388,9 @@ test('book details use a Library label and readable language without changing th
   const f = await fixture({ initialRow: ['id-1', '9780306406157', 'Original', 'Author', 'en', '', '2026-01-01'] });
   f.handlers['mode-library:click']();
   f.element('books').children[0].onclick();
-  assert.equal(f.element('close-editor').textContent, '‹ Library');
+  assert.equal(f.element('close-editor-label').textContent, 'Library');
+  assert.equal(f.element('close-editor-arrow').hidden, false);
+  assert.ok(hasPageElement('#close-editor > .book-navigation-arrow'));
   assert.deepEqual(f.element('book-details-edition').children.filter(row => !row.hidden).map(row => row.children[1].textContent), ['English', '9780306406157']);
   assert.equal(f.form.elements.language.value, 'en');
 });
@@ -1034,4 +1036,119 @@ test('a library from before illustrator support can add just the new column', as
   const cells = requests.find(request => request.updateCells).updateCells;
   assert.equal(cells.start.columnIndex, 16);
   assert.deepEqual(cells.rows[0].values.map(v => v.userEnteredValue.stringValue), ['illustrator']);
+});
+
+test('book navigation follows filtered, sorted library results in both layouts', async () => {
+  for (const mobile of [true, false]) {
+    const f = await fixture({ mobile, autoOpen: false, initialRow: ['id-1', '', 'Zebra', 'Author'],
+      additionalRows: [['id-2', '', 'Ant', 'Author'], ['id-3', '', 'Bear', 'Author'], ['id-4', '', 'Excluded', 'Other']] });
+    f.element('search').value = 'Author';
+    f.handlers['search:input']();
+    if (mobile) {
+      f.element('library-sort').value = 'title';
+      f.handlers['library-sort:change']();
+    } else {
+      const titleSort = f.element('catalog-table').querySelector('[data-sort]').querySelector('button');
+      titleSort.onclick();
+      titleSort.onclick();
+    }
+    const list = f.element(mobile ? 'books' : 'catalog-rows');
+    list.children[0].onclick();
+    assert.equal(f.element('book-navigation').hidden, false);
+    assert.equal(f.element('book-navigation-position').textContent, '1 of 3');
+    assert.equal(f.element('previous-book').disabled, false);
+    assert.equal(f.element('book-details-title').textContent, mobile ? 'Ant' : 'Zebra');
+    f.handlers['previous-book:click']();
+    assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+    assert.equal(f.element('book-details-title').textContent, mobile ? 'Zebra' : 'Ant');
+    assert.equal(f.element('next-book').disabled, false);
+    f.handlers['next-book:click']();
+    assert.equal(f.element('book-navigation-position').textContent, '1 of 3');
+    f.element('editor-body').scrollTop = 100;
+    f.handlers['next-book:click']();
+    assert.equal(f.element('editor').open, true);
+    assert.equal(f.element('book-navigation-position').textContent, '2 of 3');
+    assert.equal(f.element('book-details-title').textContent, 'Bear');
+    assert.equal(f.element('editor-body').scrollTop, 0);
+    f.handlers['edit-from-details:click']();
+    assert.equal(f.element('book-navigation').hidden, true);
+    f.handlers['next-book:click']();
+    assert.equal(f.form.elements.title.value, 'Bear');
+    f.handlers['cancel-edit:click']();
+    assert.equal(f.element('book-navigation').hidden, false);
+    f.handlers['next-book:click']();
+    assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+    assert.equal(f.element('next-book').disabled, false);
+    f.handlers['next-book:click']();
+    assert.equal(f.element('book-navigation-position').textContent, '1 of 3');
+    f.handlers['previous-book:click']();
+    assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+  }
+});
+
+test('a single matching book has no navigation controls', async () => {
+  const f = await fixture({ autoOpen: false, additionalRows: [['id-2', '', 'Different', 'Other']] });
+  f.element('search').value = 'Original';
+  f.handlers['search:input']();
+  f.element('books').children[0].onclick();
+  assert.equal(f.element('book-navigation').hidden, true);
+  assert.equal(f.element('next-book').disabled, true);
+  f.handlers['previous-book:click']();
+  f.handlers['next-book:click']();
+  assert.equal(f.element('book-details-title').textContent, 'Original');
+});
+
+test('left and right arrow keys browse books only in the detail view', async () => {
+  const f = await fixture({ autoOpen: false, mobile: false,
+    additionalRows: [['id-2', '', 'Second', 'Author'], ['id-3', '', 'Third', 'Author']] });
+  function keypress(key, options = {}) {
+    let prevented = false;
+    f.handlers['editor:keydown']({ key, preventDefault() { prevented = true; }, ...options });
+    return prevented;
+  }
+  assert.equal(keypress('ArrowRight'), false);
+  f.element('catalog-rows').children[0].onclick();
+  assert.equal(keypress('ArrowLeft'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+  assert.equal(keypress('ArrowRight'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '1 of 3');
+  assert.equal(keypress('ArrowRight'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '2 of 3');
+  assert.equal(keypress('ArrowRight', { metaKey: true }), false);
+  assert.equal(keypress('ArrowRight', { target: { closest: () => true } }), false);
+  assert.equal(keypress('ArrowUp'), false);
+  assert.equal(f.element('book-navigation-position').textContent, '2 of 3');
+  f.handlers['edit-from-details:click']();
+  assert.equal(keypress('ArrowRight'), false);
+  assert.equal(f.form.elements.title.value, 'Second');
+  f.handlers['cancel-edit:click']();
+  assert.equal(keypress('ArrowRight'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+  assert.equal(keypress('ArrowRight'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '1 of 3');
+  assert.equal(keypress('ArrowLeft'), true);
+  assert.equal(f.element('book-navigation-position').textContent, '3 of 3');
+  f.element('editor').close();
+  assert.equal(keypress('ArrowRight'), false);
+});
+
+test('arrow-key shortcuts focus the new book title without highlighting navigation buttons', async () => {
+  const f = await fixture({ autoOpen: false, mobile: false,
+    additionalRows: [['id-2', '', 'Second', 'Author']] });
+  let focused;
+  for (const id of ['book-details-title', 'previous-book', 'next-book']) {
+    f.element(id).focus = () => { focused = id; };
+  }
+  f.element('catalog-rows').children[0].onclick();
+  assert.equal(focused, 'book-details-title');
+  f.handlers['editor:keydown']({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(f.element('book-details-title').textContent, 'Second');
+  assert.equal(focused, 'book-details-title');
+  f.handlers['next-book:click']({ detail: 1 });
+  assert.equal(focused, 'book-details-title');
+  // A button explicitly activated with Tab/Enter or Space keeps its focus indicator.
+  f.handlers['previous-book:click']({ detail: 0 });
+  assert.equal(focused, 'previous-book');
+  f.handlers['editor:keydown']({ key: 'ArrowLeft', preventDefault() {} });
+  assert.equal(focused, 'book-details-title');
 });

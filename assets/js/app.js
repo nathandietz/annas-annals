@@ -72,6 +72,7 @@
   let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = headers.length;
   const writesBlocked = () => busy || creatingLibrary;
   let rememberedSheet = '', rememberedSheetName = '';
+  let catalogNavigation = null;
   let editingBook = null, duplicatesMode = false, sortField = '', sortDirection = 1;
   let connectionAttempt = 0;
   let reconnecting = false;
@@ -469,6 +470,7 @@
   }
 
   function renderLending() {
+    updateBookNavigation();
     $('show-loans').disabled = writesBlocked();
     const connected = libraryConnected && Boolean(sheetId && token);
     let showEditingControls = canEdit;
@@ -696,16 +698,17 @@
   });
   const restoreColumnWidths = catalogControls.restore;
 
-  function createCatalogEntry(book, list, duplicateReasons) {
+  function createCatalogEntry(book, list, duplicateReasons, sequence) {
+    const open = editable => openEditor(book, editable, { sequence, index: sequence.indexOf(book) });
     const entry = cloneTemplate(list ? 'book-row' : 'book-card').firstElementChild;
     entry.querySelector('.book-cover').hidden = !showFallbackCovers;
-    entry.addEventListener('click', () => showDetails(book));
+    entry.addEventListener('click', () => open(false));
     const title = entry.querySelector('.book-title-button');
     title.textContent = book.title;
     if (!list) entry.querySelector('h3').hidden = !book.title;
     title.addEventListener('click', event => {
       event.stopPropagation();
-      showDetails(book);
+      open(false);
     });
     const series = [book.series_name, book.volume_number ? 'Vol. ' + book.volume_number : ''].filter(Boolean).join(' · ');
     for (const slot of entry.querySelectorAll('[data-book]')) {
@@ -731,7 +734,7 @@
     edit.addEventListener('click', event => {
       event.stopPropagation();
       if (!canEdit) return;
-      if (book.id) openEditor(book);
+      if (book.id) open(true);
       else assignBookId(book, edit);
     });
     return entry;
@@ -777,7 +780,7 @@
     rows.replaceChildren();
     const container = list ? rows : cards;
     for (const book of filtered) {
-      container.append(createCatalogEntry(book, list, duplicateReasons.get(book)));
+      container.append(createCatalogEntry(book, list, duplicateReasons.get(book), filtered));
     }
     if (list) restoreColumnWidths();
 
@@ -1465,6 +1468,7 @@
     const id = await assignBookId(book);
     if (id && $('editor').open && !editMode && editingBook === book) {
       editingBook = { ...book, id };
+      updateNavigationRecord();
       $('edit-from-details').hidden = !canEdit;
       renderLending();
     }
@@ -1979,7 +1983,9 @@
     $('book-options').open = false;
     $('book-options').hidden = !editable || !canEdit || !editingBook?.id;
     $('close-editor').hidden = editable;
-    $('close-editor').textContent = ({ library: '‹ Library', loans: '‹ Loans', scan: '‹ Check' })[mainView] || 'Close';
+    const backLabel = ({ library: 'Library', loans: 'Loans', scan: 'Check' })[mainView];
+    $('close-editor-label').textContent = backLabel || 'Close';
+    $('close-editor-arrow').hidden = !backLabel;
     $('save').hidden = !editable;
     $('cancel-edit').hidden = !editable;
     $('edit-from-details').hidden = !canEdit || editable || !editingBook?.id;
@@ -1991,6 +1997,36 @@
     $('editor-body').scrollTop = editable ? 0 : detailsScrollTop;
     if (editable && editor.open) title.focus?.({ preventScroll: true });
   }
+  function updateNavigationRecord() {
+    if (!catalogNavigation) return;
+    const sequence = catalogNavigation.sequence.slice();
+    sequence[catalogNavigation.index] = editingBook;
+    catalogNavigation = { ...catalogNavigation, sequence };
+  }
+  function updateBookNavigation() {
+    const nav = $('book-navigation');
+    const { sequence = [], index = -1 } = catalogNavigation || {};
+    nav.hidden = sequence.length < 2 || index < 0 || editMode;
+    const position = $('book-navigation-position');
+    const label = nav.hidden ? '' : (index + 1) + ' of ' + sequence.length;
+    if (position.textContent !== label) position.textContent = label;
+    $('previous-book').disabled = nav.hidden || writesBlocked();
+    $('next-book').disabled = nav.hidden || writesBlocked();
+  }
+  function navigateBook(direction, retainControlFocus = false) {
+    if (writesBlocked() || editMode || !editorDialog.open || !catalogNavigation) return;
+    const { sequence, index } = catalogNavigation;
+    if (sequence.length < 2 || index < 0) return;
+    const nextIndex = (index + direction + sequence.length) % sequence.length;
+    const book = sequence[nextIndex];
+    // Keep the original list order, but use the latest record for a unique ID.
+    const matches = book.id ? books.filter(candidate => candidate.id === book.id) : [];
+    openEditor(matches.length === 1 ? matches[0] : book, false, { sequence, index: nextIndex });
+    const control = $(direction < 0 ? 'previous-book' : 'next-book');
+    if (retainControlFocus && !control.disabled) control.focus?.({ preventScroll: true });
+  }
+  $('previous-book').addEventListener('click', event => navigateBook(-1, event?.detail === 0));
+  $('next-book').addEventListener('click', event => navigateBook(1, event?.detail === 0));
   function showDetails(book) { openEditor(book, false); }
   $('edit-from-details').addEventListener('click', () => {
     if (busy || !canEdit || !editingBook?.id) return;
@@ -2015,8 +2051,9 @@
   function updateBookCover() {
     $('book-cover-panel').hidden = !showFallbackCovers || (editMode && Boolean(editingBook));
   }
-  function openEditor(book = null, editable = true) {
+  function openEditor(book = null, editable = true, navigation = null) {
     if (busy) return;
+    catalogNavigation = navigation;
     detailsScrollTop = 0;
     editingBook = book ? { ...book } : null;
     const form = $('book-form'); form.reset();
@@ -2125,6 +2162,15 @@
   let editorScanSequence = 0;
   async function stopScanner() { editorScanSequence++; $('scan-area').hidden = true; await scanner.stop(); }
   const editorDialog = $('editor');
+  editorDialog.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !editorDialog.open || editMode || writesBlocked() || $('book-navigation').hidden ||
+        event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!direction) return;
+    event.preventDefault();
+    navigateBook(direction);
+  });
   function closeEditor() {
     if (!busy) editorDialog.close();
   }
@@ -2216,6 +2262,7 @@
     if (editMode) cancelBookDraft();
   });
   editorDialog.addEventListener('close', () => {
+    catalogNavigation = null;
     resetBookDetailsMotion();
     editorGeneration++;
     resetDelete();
@@ -2349,6 +2396,7 @@
         await api('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
         await assertRowIdentity(rowNumber, editingBook.id, 'saving');
         editingBook = valuesByHeader;
+        updateNavigationRecord();
         for (const key of editableFields) form.elements[key].value = editingBook[key];
         setEditorMode(false);
         formStatus('Changes saved.');
