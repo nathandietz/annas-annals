@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
 
 test('main navigation includes Loans and the Loans view has a labeled status dropdown', () => {
-  assert.ok(hasPageElement('#mode-toggle a#mode-loans[href="loans"]'));
+  assert.ok(hasPageElement('#mode-toggle #mode-loans[aria-controls="loans-view"]'));
   assert.ok(hasPageElement('#loans-view[aria-labelledby="loans-title"]'));
   assert.ok(hasPageElement('#loans-view label[for="loans-filter"]'));
   for (const filter of ['active', 'overdue', 'returned']) {

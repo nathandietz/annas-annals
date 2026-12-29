@@ -116,6 +116,8 @@ While the OAuth app is in **Testing**, the test-user list controls who can conne
 
 ## Using Anna’s Annals
 
+Each main view is a query on the single app page, such as `?view=library`. Use Command-click or Control-click on a tab to open that view separately.
+
 ### Search your library
 
 The search box on **Library** searches titles, authors, illustrators, ISBNs, shelf locations, categories, series names, descriptions, and your personal notes. Searches are case-insensitive and work in both the table and card layouts. For example, searching for `anna` also finds a book with `Hi Anna` in its Notes field. ISBN searches work with or without spaces and hyphens.
@@ -155,7 +157,7 @@ For easier browsing in Sheets, add an optional title or author lookup column. Fo
 3. In a terminal, start the server from the repository folder:
    ```bash
    cd /path/to/annas-annals
-   python3 scripts/serve.py
+   python3 -m http.server 8000
    ```
 4. Open [http://localhost:8000](http://localhost:8000), connect with Google, and select a Sheet. Stop the server with `Ctrl+C`.
 
@@ -173,7 +175,7 @@ The Google access token is kept in `localStorage` so a reload can reopen the lib
 
 ## Repository layout
 
-- The root HTML pages and manifest are the GitHub Pages entry points. Jekyll renders the section entry points from `check.html`, `library.html`, `loans.html`, and `settings.html` using the shared `index.html`.
+- The root HTML pages and manifest are the GitHub Pages entry points.
 - [`assets/`](./assets/) contains browser scripts, styles, and icons.
 - [`tests/`](./tests/) contains Node tests and CSV fixtures. [`scripts/dev.sh`](./scripts/dev.sh) starts the local server with Tailscale.
 - [`docs/`](./docs/) contains the [backlog](./docs/TODO.md) and the [architecture and exploration notes](./docs/EXPLORATION_PLAN.md).
