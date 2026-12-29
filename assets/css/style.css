@@ -244,7 +244,7 @@ table .sort-button:focus-visible { outline-offset: 4px; }
 .book-intro:has(> .details-cover:not([hidden])) { grid-template-columns: auto minmax(0, 1fr); }
 #book-details-heading { align-self: center; }
 #book-details-title { font-size: clamp(26px, 8vw, 38px); letter-spacing: -0.025em; line-height: 1.06; }
-#book-details-author, #book-details-summary { margin: 8px 0 0; }
+#book-details-author, #book-details-illustrator, #book-details-summary { margin: 8px 0 0; }
 .semibold { font-weight: 650; }
 .book-detail-section { padding-top: 14px; }
 .book-detail-section dl, .book-detail-section p, .book-detail-section dd { margin: 0; }

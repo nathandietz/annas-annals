@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { hasPageElement, installTemplates } = require('./helpers/templates.cjs');
-const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at'];
+const headers = ['id','isbn','title','author','language','notes','created_at','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages','updated_at','illustrator'];
 function storage(initial = {}) { const data = new Map(Object.entries(initial)); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,String(v)), removeItem: k => data.delete(k) }; }
 async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, locationHref = 'https://example.com/annals/?view=library' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
@@ -1103,7 +1103,7 @@ test('disconnected navigation defaults to Library with a disabled search', async
 
 test('Update library remains visible and disabled when the Sheet is already up to date', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
-  const catalogHeaders = ['title', 'author', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
+  const catalogHeaders = ['title', 'author', 'illustrator', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
   const view = await openWindow(shared, 200, false, true, { catalogHeaders });
   assert.equal(view.el('upgrade-library').hidden, false);
   assert.equal(view.el('upgrade-library').disabled, true);
@@ -1444,7 +1444,7 @@ test('a new library replaces the old one only after its catalog loads', async ()
   editor.close = () => { editor.open = false; };
   const form = view.el('book-form');
   form.reset = () => { for (const input of Object.values(form.elements)) input.value = ''; };
-  form.elements = Object.fromEntries(['isbn', 'title', 'author', 'language', 'notes', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages'].map(key => [key, { value: '' }]));
+  form.elements = Object.fromEntries(['isbn', 'title', 'author', 'illustrator', 'language', 'notes', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages'].map(key => [key, { value: '' }]));
   view.handlers['add:click']();
   form.elements.title.value = 'Blocked addition';
 
@@ -1533,13 +1533,13 @@ test('CSV import keeps distinct editions and skips only true duplicates', async 
 test('CSV export includes custom columns and neutralizes formulas', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const catalogHeaders = [...headers, 'shelf_mark'];
-  const bookRows = [['id-1', '9780306406157', '=1+1', 'Author', '', '', '2026-01-01', '', '', '', '', '', '', '', '', '2026-01-02', 'MARK']];
+  const bookRows = [['id-1', '9780306406157', '=1+1', 'Author', '', '', '2026-01-01', '', '', '', '', '', '', '', '', '2026-01-02', 'Quentin Blake', 'MARK']];
   const view = await openWindow(shared, 200, false, true, { catalogHeaders, bookRows });
   view.handlers['export-csv:click']();
   const csv = await view.blobs.at(-1).text();
   assert.match(csv.split('\r\n')[0], /shelf_mark$/);
   assert.match(csv, /'=1\+1/);
-  assert.match(csv, /,MARK\r\n/);
+  assert.match(csv, /,Quentin Blake,MARK\r\n/);
 });
 
 test('CSV import preserves custom Sheet columns', async () => {

@@ -69,3 +69,42 @@ test('Open Library details resolve before the lookup result is returned', async 
   assert.equal(result.metadata.series_name, 'A series');
   assert.equal(result.metadata.description, 'A description');
 });
+
+test('lookup extracts only explicitly credited illustrators from the matching edition', async () => {
+  const { bookLookup } = loadLookup({
+    apiKey: 'key',
+    fetch: async url => ({
+      ok: true,
+      json: async () => url.includes('googleapis.com/books') ? {
+        items: [{ volumeInfo: { title: 'Title', authors: ['Author'], industryIdentifiers: [{ identifier: '9780306406157' }] } }]
+      } : url.includes('/books/OL123M') ? {
+        contributors: [
+          { role: 'Illustrator', name: 'Artist One' },
+          { role: ' illustrator ', name: ' Artist Two ' },
+          { role: 'Illustrator', name: 'Artist One' },
+          { role: 'Translator', name: 'Translator' },
+          { role: 'Illustrator', name: '' }
+        ]
+      } : { 'ISBN:9780306406157': { title: 'Title', url: 'https://openlibrary.org/books/OL123M/Title' } }
+    })
+  });
+  const result = await bookLookup.lookupBookMetadata('9780306406157');
+  assert.equal(result.metadata.illustrator, 'Artist One, Artist Two');
+  assert.equal(result.fieldSources.illustrator, 'Open Library');
+  assert.equal(result.metadata.author, 'Author');
+});
+
+test('lookup does not guess the illustrator from unlabelled names', async () => {
+  const { bookLookup } = loadLookup({
+    apiKey: 'key',
+    fetch: async url => ({
+      ok: true,
+      json: async () => url.includes('googleapis.com/books') ? {
+        items: [{ volumeInfo: { title: 'Title', authors: ['Author', 'Another name'], industryIdentifiers: [{ identifier: '9780306406157' }] } }]
+      } : {}
+    })
+  });
+  const result = await bookLookup.lookupBookMetadata('9780306406157');
+  assert.equal(result.metadata.illustrator || '', '');
+  assert.equal(result.fieldSources.illustrator, undefined);
+});

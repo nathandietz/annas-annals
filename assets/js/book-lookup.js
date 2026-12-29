@@ -3,10 +3,19 @@ const bookLookup = (() => {
   const config = window.LIBRARY_CONFIG;
   const googleBookRequests = new Map();
 
+  function illustratorNames(contributors) {
+    const names = (Array.isArray(contributors) ? contributors : [])
+      .filter(person => typeof person?.role === 'string' && /^illustrator$/i.test(person.role.trim()))
+      .map(person => typeof person.name === 'string' ? person.name.trim() : '')
+      .filter(Boolean);
+    return [...new Set(names)].join(', ');
+  }
+
   function openLibraryMetadata(data) {
     return {
       title: data.title || '',
       author: (data.authors || []).map(a => a.name).filter(Boolean).join(', '),
+      illustrator: illustratorNames(data.contributors),
       publisher: (data.publishers || []).map(p => p.name).filter(Boolean).join(', '),
       publication_year: (data.publish_date || '').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0] || '',
       language: (data.languages || []).map(language => language.name || language.key?.split('/').pop() || '').filter(Boolean).join(', '),
@@ -90,7 +99,7 @@ const bookLookup = (() => {
     try {
       const edition = await fetchJson('https://openlibrary.org/books/' + editionId + '.json');
       const text = value => typeof value === 'string' ? value : value?.value || '';
-      onDetails({ description: text(edition.description), series_name: (edition.series || []).filter(value => typeof value === 'string').join(', ') });
+      onDetails({ illustrator: illustratorNames(edition.contributors), description: text(edition.description), series_name: (edition.series || []).filter(value => typeof value === 'string').join(', ') });
       const workKey = edition.works?.[0]?.key;
       if (!/^\/works\/OL\d+W$/.test(workKey || '')) return;
       const work = await fetchJson('https://openlibrary.org' + workKey + '.json');

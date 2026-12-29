@@ -27,8 +27,8 @@
 
   // Google Sheets columns
   const scope = 'https://www.googleapis.com/auth/drive.file';
-  const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at'];
-  const preferredHeaders = ['title', 'author', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
+  const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at', 'illustrator'];
+  const preferredHeaders = ['title', 'author', 'illustrator', 'series_name', 'volume_number', 'isbn', 'publisher', 'publication_year', 'category', 'language', 'pages', 'shelf_location', 'description', 'notes', 'id', 'created_at', 'updated_at'];
   const bookValuesPath = '/values/' + encodeURIComponent("'Books'!A:ZZ");
   let sheetHeaders = [], headerFrozen = false;
   function column(index) {
@@ -69,7 +69,7 @@
   const cacheKey = 'annas-annals-catalog-snapshot';
   const loanCacheKey = 'annas-annals-loans-snapshot';
   const editAccessKey = 'annas-annals-edit-access';
-  let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = 16;
+  let token = '', sheetId = '', books = [], pickerReady = false, busy = false, creatingLibrary = false, libraryWidth = headers.length;
   const writesBlocked = () => busy || creatingLibrary;
   let rememberedSheet = '', rememberedSheetName = '';
   let editingBook = null, duplicatesMode = false, sortField = '', sortDirection = 1;
@@ -660,7 +660,7 @@
   // Catalog search, sorting, and display
   function catalogSearch(query) {
     const isbnQuery = query.replace(/[\s-]/g, '');
-    return book => [book.title, book.author, book.isbn, book.shelf_location, book.category, book.series_name, book.description, book.notes]
+    return book => [book.title, book.author, book.illustrator, book.isbn, book.shelf_location, book.category, book.series_name, book.description, book.notes]
       .some(value => value.toLocaleLowerCase().includes(query))
       || Boolean(isbnQuery && book.isbn.toLocaleLowerCase().replace(/[\s-]/g, '').includes(isbnQuery));
   }
@@ -1189,7 +1189,7 @@
         unknown: 'No matching ISBN. Couldn’t check title and author'
       }[match.kind];
       checkTitleStatus.textContent = match.kind === 'possible' ? '' : hasTitle
-        ? [metadata.title, metadata.author].filter(Boolean).join(' · ')
+        ? [metadata.title, metadata.author, metadata.illustrator && 'Illustrated by ' + metadata.illustrator].filter(Boolean).join(' · ')
         : 'Couldn’t find book details. Use + in Library to add it manually.';
       checkTitleStatus.hidden = !checkTitleStatus.textContent;
       if (shownKind !== match.kind) {
@@ -1233,7 +1233,7 @@
           finished = true;
           if (isCurrent()) {
             checkResultTitle.textContent = 'Added to your library';
-            checkResultDetail.textContent = [book.title, book.author].filter(Boolean).join(' · ');
+            checkResultDetail.textContent = [book.title, book.author, book.illustrator && 'Illustrated by ' + book.illustrator].filter(Boolean).join(' · ');
             checkTitleStatus.hidden = true;
             showOwnedEditions([]);
             showCheckResult(checkResultTitle.textContent);
@@ -1786,7 +1786,7 @@
   // Library upgrades and CSV transfer
   $('upgrade-library').addEventListener('click', () => {
     if (!libraryConnected || !canEdit || writesBlocked() || !libraryWidth || !needsUpdate()) return;
-    const labels = { publisher: 'Publisher', publication_year: 'Publication year', shelf_location: 'Shelf location', category: 'Category', description: 'Description', series_name: 'Series name', volume_number: 'Volume number', pages: 'Pages', updated_at: 'Updated at' };
+    const labels = { illustrator: 'Illustrator', publisher: 'Publisher', publication_year: 'Publication year', shelf_location: 'Shelf location', category: 'Category', description: 'Description', series_name: 'Series name', volume_number: 'Volume number', pages: 'Pages', updated_at: 'Updated at' };
     const changes = missingHeaders().map(key => 'Add ' + (labels[key] || key));
     if (!headerFrozen) changes.push('Freeze the header row.');
     if (JSON.stringify(sheetHeaders) !== JSON.stringify(desiredOrder(sheetHeaders)) || missingHeaders().length) changes.push('Reorder library columns into the standard layout; custom columns follow.');
@@ -1914,7 +1914,7 @@
     deleteArmed = false; clearTimeout(deleteTimer);
     $('delete').textContent = 'Delete book'; $('delete').classList.remove('upgrade-button'); $('delete').classList.add('secondary');
   }
-  const editableFields = ['isbn', 'title', 'author', 'publisher', 'publication_year', 'language', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'notes'];
+  const editableFields = ['isbn', 'title', 'author', 'illustrator', 'publisher', 'publication_year', 'language', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'notes'];
   function hasBookEdits() {
     const { elements } = $('book-form');
     return editableFields.some(key => elements[key].value !== (editingBook?.[key] || ''));
@@ -1931,6 +1931,9 @@
     const author = $('book-details-author');
     author.textContent = value('author');
     author.hidden = !author.textContent;
+    const illustrator = $('book-details-illustrator');
+    illustrator.textContent = value('illustrator') ? 'Illustrated by ' + value('illustrator') : '';
+    illustrator.hidden = !illustrator.textContent;
     const summary = $('book-details-summary');
     const pages = value('pages');
     summary.textContent = [value('category'), value('publication_year'), pages && pages + (pages === '1' ? ' page' : ' pages')].filter(Boolean).join(' · ');
@@ -2272,7 +2275,7 @@
       if (!isCurrent() || !metadata) return;
       suggestions.replaceChildren();
       const values = [
-        ['title', 'Title', metadata.title], ['author', 'Author', metadata.author],
+        ['title', 'Title', metadata.title], ['author', 'Author', metadata.author], ['illustrator', 'Illustrator', metadata.illustrator],
         ['publisher', 'Publisher', metadata.publisher], ['publication_year', 'Publication year', metadata.publication_year],
         ['language', 'Language', metadata.language], ['pages', 'Pages', metadata.pages], ['category', 'Category', metadata.category],
         ['series_name', 'Series name', metadata.series_name], ['description', 'Description', metadata.description]

@@ -118,7 +118,9 @@ While the OAuth app is in **Testing**, the test-user list controls who can conne
 
 ### Search your library
 
-The search box on **Library** searches titles, authors, ISBNs, shelf locations, categories, series names, descriptions, and your personal notes. Searches are case-insensitive and work in both the table and card layouts. For example, searching for `anna` also finds a book with `Hi Anna` in its Notes field. ISBN searches work with or without spaces and hyphens.
+The search box on **Library** searches titles, authors, illustrators, ISBNs, shelf locations, categories, series names, descriptions, and your personal notes. Searches are case-insensitive and work in both the table and card layouts. For example, searching for `anna` also finds a book with `Hi Anna` in its Notes field. ISBN searches work with or without spaces and hyphens.
+
+ISBN scans and **Find book details** fill the optional Illustrator field when Open Library has an explicit illustrator credit for the edition. Google Books does not expose a separate illustrator field. Book details show “Illustrated by” below the author when a name is saved. You can also enter or correct the illustrator in Edit book. Existing libraries can use **Settings → Update library** to add the `illustrator` column; existing entries are not automatically backfilled.
 
 ### Force Reload App
 
@@ -140,7 +142,7 @@ Each checkout has one row in `Loans`. The `book_id` matches the `id` of the copy
 
 Editors can correct borrower names and dates in Google Sheets. Fill in `returned_at` to record a return. Leave the cell blank while the copy is out. Enter dates with the Sheets date picker or use ISO dates (`YYYY-MM-DD`). A manually added checkout needs a new unique `loan_id`, the matching `book_id`, a borrower, and a checkout date. Keep both IDs intact when editing an existing loan. Refresh **Loans** in the app after changes in the Sheet.
 
-For easier browsing in Sheets, add an optional title or author lookup column. For example, if `Loans.book_id` is in column B and `Books.id` and `Books.title` are in columns N and A, enter `=IF(B2="","",XLOOKUP(B2,Books!N:N,Books!A:A,""))` in the title column on row 2. Copy the formula to existing loan rows only. Formulas in empty rows extend the area Sheets uses when appending new loans. Use a filter view when sorting during checkout or return. If the app flags conflicting active loans, review the indicated records in the Sheet before lending that copy again.
+For easier browsing in Sheets, add an optional title or author lookup column. For example, if `Loans.book_id` is in column B and `Books.id` and `Books.title` are in columns O and A, enter `=IF(B2="","",XLOOKUP(B2,Books!O:O,Books!A:A,""))` in the title column on row 2. Copy the formula to existing loan rows only. Formulas in empty rows extend the area Sheets uses when appending new loans. Use a filter view when sorting during checkout or return. If the app flags conflicting active loans, review the indicated records in the Sheet before lending that copy again.
 
 # Local Development
 > [!Warning]

@@ -8,14 +8,15 @@ const { findDuplicateGroups } = require('../assets/js/duplicates.js');
 const { normalizeIsbn } = require('../assets/js/isbn.js');
 const { matchBook } = require('../assets/js/book-match.js');
 
-async function fixture({ initialRow, legacy = false, extraData = false, nine = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = true, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
+async function fixture({ initialRow, legacy = false, extraData = false, nine = false, preIllustrator = false, reordered = false, deferLookup = false, deferGoogle = false, appendStatus = 200, deleteStatus = 200, deleteGate, writeGate, afterClear, customHeaders = [], columnCount = 26, bookData = null, editionData = null, workData = null, googleData = null, googleFails = false, mobile = true, clipboard, confirmDiscard = () => true, autoOpen = true, openLoanFor = null } = {}) {
   let graceTimer, copyFeedbackTimer, resolveLookup, resolveGoogle;
   const lookupWait = new Promise(resolve => { resolveLookup = resolve; });
   const googleWait = new Promise(resolve => { resolveGoogle = resolve; });
   const handlers = {}, elements = {}, requests = [];
-  const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at'];
+  const headers = ['id', 'isbn', 'title', 'author', 'language', 'notes', 'created_at', 'publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at', 'illustrator'];
   if (legacy) headers.splice(7);
   if (nine) headers.splice(9);
+  if (preIllustrator) headers.pop();
   if (customHeaders.length) headers.push(...customHeaders);
   const addedRows = [];
   let row = initialRow || ['id-1', '9780306406157', 'Original', 'Author', '', '', '2026-01-01', ...(extraData ? ['occupied'] : [])];
@@ -26,7 +27,7 @@ async function fixture({ initialRow, legacy = false, extraData = false, nine = f
     for (const added of addedRows) [added[left], added[right]] = [added[right], added[left]];
   }
   function element(id) { return elements[id] ||= { hidden: false, value: '', textContent: '', disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, children: [], addEventListener(type, fn) { handlers[id + ':' + type] = fn; this['on' + type] = fn; }, replaceChildren(...children) { this.children = []; this.append(...children); }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, attributes: {}, setAttribute() {}, toggleAttribute(name, enabled) { if (enabled) this.attributes[name] = ''; else this.removeAttribute(name); }, removeAttribute(name) { delete this.attributes[name]; }, showModal() { this.open = true; }, close() { this.open = false; }, reset() {} }; }
-  const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
+  const form = element('book-form'); form.elements = Object.fromEntries(['isbn','title','author','illustrator','language','notes','publisher','publication_year','shelf_location','category','description','series_name','volume_number','pages'].map(k => [k, { value: '' }]));
   element('editor').style = {};
   element('check-result').hidden = true;
   element('check-isbn').focus = () => {};
@@ -89,7 +90,7 @@ test('older library update writes only the new header cells', async () => {
   assert.equal(writes.length, 1);
   const requests = JSON.parse(writes[0].options.body).requests;
   assert.equal(requests[0].updateCells.start.columnIndex, 7);
-  assert.deepEqual(requests[0].updateCells.rows[0].values.map(v => v.userEnteredValue.stringValue), ['publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at']);
+  assert.deepEqual(requests[0].updateCells.rows[0].values.map(v => v.userEnteredValue.stringValue), ['publisher', 'publication_year', 'shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at', 'illustrator']);
   assert.ok(requests.some(request => request.moveDimension));
 });
 
@@ -110,7 +111,7 @@ test('nine-column library adds all missing columns', async () => {
   assert.equal(writes.length, 1);
   const first = JSON.parse(writes[0].options.body).requests[0].updateCells;
   assert.equal(first.start.columnIndex, 9);
-  assert.deepEqual(first.rows[0].values.map(v => v.userEnteredValue.stringValue), ['shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at']);
+  assert.deepEqual(first.rows[0].values.map(v => v.userEnteredValue.stringValue), ['shelf_location', 'category', 'description', 'series_name', 'volume_number', 'pages', 'updated_at', 'illustrator']);
 });
 
 test('saving a book includes its shelf location', async () => {
@@ -738,7 +739,7 @@ test('direct save uses Google Books and fills missing fields from Open Library',
   const f = await fixture({
     googleData: { ...matildaGoogle, title: 'Google title', mainCategory: 'Juvenile Fiction', categories: ['Juvenile Fiction', 'Fantasy'], pageCount: 240 },
     bookData: { title: 'Other title', publishers: [{ name: 'Puffin' }], url: 'https://openlibrary.org/books/OL123M/Matilda' },
-    editionData: { series: ['Children’s books'], works: [{ key: '/works/OL12W' }] },
+    editionData: { contributors: [{ name: 'Quentin Blake', role: 'Illustrator' }], series: ['Children’s books'], works: [{ key: '/works/OL12W' }] },
     workData: { description: 'A young reader discovers her powers.' }
   });
   const result = await scanMatilda(f);
@@ -750,6 +751,7 @@ test('direct save uses Google Books and fills missing fields from Open Library',
   assert.equal(row[11], 'A young reader discovers her powers.');
   assert.equal(row[12], 'Children’s books');
   assert.equal(row[14], '240');
+  assert.equal(row[16], 'Quentin Blake');
 });
 
 test('direct save uses the Open Library result if Google Books fails', async () => {
@@ -864,7 +866,7 @@ test('adding a book appends using the Sheet header order', async () => {
   assert.equal(row[2], 'new-id');
   assert.ok(!Number.isNaN(Date.parse(row[6])), 'created_at');
   assert.ok(!Number.isNaN(Date.parse(row[15])), 'updated_at');
-  assert.deepEqual(row.filter((_, index) => ![0, 1, 2, 6, 15].includes(index)), Array(11).fill(''));
+  assert.deepEqual(row.filter((_, index) => ![0, 1, 2, 6, 15].includes(index)), Array(12).fill(''));
 });
 
 test('a pending delete locks the editor and reports success only after verifying the row', async () => {
@@ -905,8 +907,8 @@ test('delete clears every Sheet column, including custom ones', async () => {
   await f.handlers['delete:click']();
   const clear = f.requests.find(request => request.url.includes('batchClear'));
   const ranges = JSON.parse(clear.options.body).ranges;
-  assert.equal(ranges.length, 17);
-  assert.equal(ranges.at(-1), "'Books'!Q2");
+  assert.equal(ranges.length, 18);
+  assert.equal(ranges.at(-1), "'Books'!R2");
 });
 
 test('saving reports a conflict when the row moves during the write', async () => {
@@ -952,13 +954,14 @@ test('manual lookup reports no match when both providers succeed without data', 
 test('manual lookup fills Open Library description and series details', async () => {
   const f = await fixture({
     bookData: { title: 'Matilda', authors: [{ name: 'Roald Dahl' }], url: 'https://openlibrary.org/books/OL123M/Matilda' },
-    editionData: { series: ['Children’s books'], works: [{ key: '/works/OL12W' }] },
+    editionData: { contributors: [{ name: 'Quentin Blake', role: 'Illustrator' }], series: ['Children’s books'], works: [{ key: '/works/OL12W' }] },
     workData: { description: 'A young reader discovers her powers.' }
   });
   f.handlers['add:click']();
   f.form.elements.isbn.value = '9780140328721';
   await f.handlers['lookup:click']();
   assert.equal(f.form.elements.series_name.value, 'Children’s books');
+  assert.equal(f.form.elements.illustrator.value, 'Quentin Blake');
   assert.equal(f.form.elements.description.value, 'A young reader discovers her powers.');
 });
 
@@ -972,12 +975,12 @@ test('library update expands a full sheet before adding header cells', async () 
   const expansion = requests.findIndex(request => request.appendDimension);
   const cells = requests.findIndex(request => request.updateCells);
   assert.equal(requests[expansion].appendDimension.dimension, 'COLUMNS');
-  assert.equal(requests[expansion].appendDimension.length, 10);
+  assert.equal(requests[expansion].appendDimension.length, 11);
   assert.ok(expansion >= 0 && expansion < cells, 'dimension expansion comes before header cells');
 });
 
 test('library update does not expand a sheet with enough columns', async () => {
-  const f = await fixture({ columnCount: 16 });
+  const f = await fixture({ columnCount: 17 });
   f.handlers['upgrade-library:click']();
   await f.handlers['confirm-upgrade:click']();
   const write = f.requests.find(request => request.url.endsWith(':batchUpdate'));
@@ -995,4 +998,40 @@ test('a row without an ID can be assigned one', async () => {
   const data = JSON.parse(write.options.body).data;
   assert.equal(data.find(item => item.range.endsWith('A2')).values[0][0], 'new-id');
   assert.ok(!Number.isNaN(Date.parse(data.find(item => item.range.endsWith('P2')).values[0][0])));
+});
+
+test('illustrator appears in book details, can be edited, and is hidden when blank', async () => {
+  const f = await fixture({ initialRow: ['id-1', '9780306406157', 'Original', 'Author', ...Array(12).fill(''), 'Quentin Blake'], autoOpen: false });
+  f.element('books').children[0].onclick();
+  assert.equal(f.element('book-details-illustrator').textContent, 'Illustrated by Quentin Blake');
+  assert.equal(f.element('book-details-illustrator').hidden, false);
+  f.handlers['edit-from-details:click']();
+  assert.equal(f.form.elements.illustrator.value, 'Quentin Blake');
+  f.form.elements.illustrator.value = '';
+  await f.handlers['book-form:submit']({ preventDefault() {}, currentTarget: f.form });
+  const data = JSON.parse(f.requests.find(r => r.url.includes('values:batchUpdate')).options.body).data;
+  assert.equal(data.find(item => item.range.endsWith('Q2')).values[0][0], '');
+  assert.equal(f.element('book-details-illustrator').hidden, true);
+});
+
+test('library search matches illustrator names in both layouts', async () => {
+  for (const mobile of [true, false]) {
+    const f = await fixture({ mobile, autoOpen: false, initialRow: ['id-1', '9780306406157', 'Original', 'Author', ...Array(12).fill(''), 'Quentin Blake'] });
+    f.element('search').value = 'quentin';
+    f.handlers['search:input']();
+    assert.equal(f.element(mobile ? 'books' : 'catalog-rows').children.length, 1);
+  }
+});
+
+test('a library from before illustrator support can add just the new column', async () => {
+  const f = await fixture({ preIllustrator: true, columnCount: 16 });
+  f.element('books').children[0].onclick();
+  assert.equal(f.element('book-details-illustrator').hidden, true);
+  f.handlers['upgrade-library:click']();
+  await f.handlers['confirm-upgrade:click']();
+  const requests = JSON.parse(f.requests.find(r => r.url.endsWith(':batchUpdate')).options.body).requests;
+  assert.equal(requests[0].appendDimension.length, 1);
+  const cells = requests.find(request => request.updateCells).updateCells;
+  assert.equal(cells.start.columnIndex, 16);
+  assert.deepEqual(cells.rows[0].values.map(v => v.userEnteredValue.stringValue), ['illustrator']);
 });
