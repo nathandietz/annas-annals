@@ -145,7 +145,7 @@ input:focus, textarea:focus { outline: 2px solid var(--separator); background: w
 .hint, .app-footer, .empty-state { line-height: 1.5; }
 section { margin-top: 20px; }
 
-.book, .book-content, .book-details, .brand, .brand h1, .mode-toggle button, .catalog-search, .search-wrap, .settings-action-row button {
+.book, .book-content, .book-details, .brand, .brand h1, .mode-toggle a, .catalog-search, .search-wrap, .settings-action-row button {
   min-width: 0;
 }
 .book-content { gap: 14px; margin-bottom: 14px; }
@@ -457,7 +457,15 @@ table tbody tr:last-child td:last-child { border-bottom-right-radius: 16px; }
 .policy-page h2 { font-size: 21px; line-height: 1.3; }
 .policy-page section { margin-top: 28px; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.policy-links a, .policy-page a, #connect a { text-underline-offset: 3px; }
+.policy-links a, .policy-page a { text-underline-offset: 3px; }
+
+.mode-toggle a {
+  min-height: var(--tap-size); max-width: 100%; gap: 6px;
+  border-radius: 12px; padding: 10px 14px; background: var(--button-fill);
+  font: 600 12px var(--font-sans); text-decoration: none;
+}
+.mode-toggle a:hover { opacity: 0.82; }
+#connect a { text-underline-offset: 3px; }
 
 .icon-button, .icon-control {
   padding: 0; place-items: center; display: inline-grid;
@@ -484,8 +492,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #library-link[href]:hover { color: var(--accent); text-decoration-color: currentcolor; }
 .mode-toggle { margin-left: auto; }
 .mode-toggle[data-initializing="true"] { visibility: hidden; }
-.mode-toggle button { gap: 6px; }
-.mode-toggle button[aria-pressed="true"] { color: var(--accent); --button-fill: var(--field); }
+.mode-toggle a[aria-current="page"] { color: var(--accent); --button-fill: var(--field); }
 .policy-page section p { margin: 8px 0 0; }
 #connect a, #connect p { color: var(--muted); }
 .app-intro, #upgrade-description, #connect p { line-height: 1.6; }
@@ -744,34 +751,34 @@ button.secondary, #save:disabled {
     background: #f9f9fc; box-shadow: inset 0 1px 0 #fff, 0 0 5px 0 #20253a14;
   }
   .mode-toggle.loans-disabled { --nav-count: 3; --nav-gap-space: 12px; max-width: 276px; }
-  .mode-toggle:has(#mode-library[aria-pressed="true"]) { --selection-index: 1; }
-  .mode-toggle:has(#mode-loans[aria-pressed="true"]) { --selection-index: 2; }
-  .mode-toggle:has(#settings-open[aria-pressed="true"]) { --selection-index: 3; }
+  .mode-toggle:has(#mode-library[aria-current="page"]) { --selection-index: 1; }
+  .mode-toggle:has(#mode-loans[aria-current="page"]) { --selection-index: 2; }
+  .mode-toggle:has(#settings-open[aria-current="page"]) { --selection-index: 3; }
 
-  .mode-toggle.loans-disabled:has(#settings-open[aria-pressed="true"]) { --selection-index: 2; }
+  .mode-toggle.loans-disabled:has(#settings-open[aria-current="page"]) { --selection-index: 2; }
 
   .mode-toggle::before {
     position: absolute; inset: 4px auto 4px 4px; width: calc((100% - var(--nav-gap-space, 14px)) / var(--nav-count, 4));
     border-radius: 26px; background: #b3d5ff72; pointer-events: none;
     content: ""; transform: translateX(calc(var(--selection-index) * (100% + 2px)));
   }
-  .book, .book-edit, .mode-toggle button { position: relative; }
+  .book, .book-edit, .mode-toggle a { position: relative; }
 
-  .mode-toggle button {
+  .mode-toggle a {
     min-height: 52px; flex-direction: column; justify-content: center;
     gap: 3px; border-radius: 26px; line-height: 1.15;
     text-shadow: 0 1px 3px #ffffffeb; padding: 3px; -webkit-tap-highlight-color: transparent;
     flex: 1 1 0;
   }
-  .mode-toggle button:hover { opacity: 1; }
-  .mode-toggle button[aria-pressed="true"] { --button-fill: transparent; font-weight: 700; }
+  .mode-toggle a:hover { opacity: 1; }
+  .mode-toggle a[aria-current="page"] { --button-fill: transparent; font-weight: 700; }
   .mode-toggle .material-symbol { font-size: 22px; }
-  .mode-toggle button[aria-pressed="true"] .material-symbol { font-variation-settings: "FILL" 1; }
+  .mode-toggle a[aria-current="page"] .material-symbol { font-variation-settings: "FILL" 1; }
 
   @media (prefers-reduced-motion: no-preference) {
     .mode-toggle.navigation-ready::before { transition: transform 280ms cubic-bezier(0.25, 0.35, 0.35, 1); }
     .mode-toggle .material-symbol { transition: transform 140ms ease-out; }
-    .mode-toggle button:active .material-symbol { transform: scale(0.88); }
+    .mode-toggle a:active .material-symbol { transform: scale(0.88); }
   }
 
   .scroll-top {

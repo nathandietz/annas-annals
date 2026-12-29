@@ -3,8 +3,8 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "check": "html-validate \"*.html\" && stylelint \"assets/css/**/*.css\" && prettier --check \"*.html\" \"assets/css/**/*.css\"",
-    "markup": "prettier --write \"*.html\" \"assets/css/**/*.css\" && html-validate \"*.html\" && stylelint \"assets/css/**/*.css\""
+    "check": "html-validate \"{index,privacy,terms}.html\" && stylelint \"assets/css/**/*.css\" && prettier --check \"{index,privacy,terms}.html\" \"assets/css/**/*.css\"",
+    "markup": "prettier --write \"{index,privacy,terms}.html\" \"assets/css/**/*.css\" && html-validate \"{index,privacy,terms}.html\" && stylelint \"assets/css/**/*.css\""
   },
   "devDependencies": {
     "html-validate": "^11.25.0",

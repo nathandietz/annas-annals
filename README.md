@@ -155,7 +155,7 @@ For easier browsing in Sheets, add an optional title or author lookup column. Fo
 3. In a terminal, start the server from the repository folder:
    ```bash
    cd /path/to/annas-annals
-   python3 -m http.server 8000
+   python3 scripts/serve.py
    ```
 4. Open [http://localhost:8000](http://localhost:8000), connect with Google, and select a Sheet. Stop the server with `Ctrl+C`.
 
@@ -173,7 +173,7 @@ The Google access token is kept in `localStorage` so a reload can reopen the lib
 
 ## Repository layout
 
-- The root HTML pages and manifest are the GitHub Pages entry points.
+- The root HTML pages and manifest are the GitHub Pages entry points. Jekyll renders the section entry points from `check.html`, `library.html`, `loans.html`, and `settings.html` using the shared `index.html`.
 - [`assets/`](./assets/) contains browser scripts, styles, and icons.
 - [`tests/`](./tests/) contains Node tests and CSV fixtures. [`scripts/dev.sh`](./scripts/dev.sh) starts the local server with Tailscale.
 - [`docs/`](./docs/) contains the [backlog](./docs/TODO.md) and the [architecture and exploration notes](./docs/EXPLORATION_PLAN.md).

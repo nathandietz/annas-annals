@@ -11,13 +11,13 @@
   }
   const config = window.LIBRARY_CONFIG;
   const appName = "Anna’s Annals";
-  try {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("_update")) {
-      url.searchParams.delete("_update");
-      window.history?.replaceState(null, "", url.href);
-    }
-  } catch {}
+  const appRoot = new URL(".", window.location.href);
+  const mainRoutes = {
+    scan: { path: "check", link: "mode-scan" },
+    library: { path: "library", link: "mode-library" },
+    loans: { path: "loans", link: "mode-loans" },
+    settings: { path: "settings", link: "settings-open" },
+  };
   const scrollTopButton = $("scroll-top");
   window.addEventListener(
     "scroll",
@@ -203,18 +203,13 @@
     .textContent.trim()
     .replace(/\s+/g, " ");
   const compactLayout = window.matchMedia?.("(max-width: 700px)");
-  let mainView = compactLayout?.matches ? "scan" : "library",
+  let mainView,
     libraryConnected = false,
     canEdit = false,
     checkSequence = 0;
   let showEditingTools = false;
   let keepBookEditVisible = false;
   let checkingEditAccess = true;
-  try {
-    const savedMainView = localStorage.getItem("annas-annals-main-view");
-    if (["scan", "library", "loans", "settings"].includes(savedMainView))
-      mainView = savedMainView;
-  } catch {}
   let lendingTarget,
     lendingMetadata,
     lendingData = null,
@@ -405,9 +400,9 @@
       addBookButton.disabled = true;
     }
   }
-  function showDisconnectedLibrary() {
+  function showDisconnectedView() {
     setLibraryConnected(false);
-    setMainView("library");
+    renderMainView();
   }
   function showLibrary() {
     reconnectWithAccountChooser = false;
@@ -424,7 +419,7 @@
     $("connect-status").hidden = true;
     $("settings-connect-status").hidden = true;
     $("check-status").textContent = "";
-    setMainView(mainView);
+    renderMainView();
     rememberReconnectAccount();
   }
   updateConnect();
@@ -476,7 +471,7 @@
       const dialog = $(id);
       if (dialog.open) dialog.close();
     }
-    showDisconnectedLibrary();
+    showDisconnectedView();
     window.scrollTo?.(0, 0);
   }
   function readSavedSession() {
@@ -1920,7 +1915,7 @@
       ...Array.from(assets, (source) => {
         const asset = new URL(
           source.getAttribute("src") || source.getAttribute("href"),
-          url,
+          appRoot,
         );
         asset.searchParams.set("v", version);
         return asset.href;
@@ -2042,8 +2037,34 @@
   }
 
   // Main navigation
-  function setMainView(view) {
-    if (view === "loans" && !loansEnabled) view = "library";
+  function viewFromUrl() {
+    const path = new URL(window.location.href).pathname;
+    return Object.keys(mainRoutes).find((view) => {
+      const routePath = appRoot.pathname + mainRoutes[view].path;
+      return path === routePath || path === routePath + ".html";
+    });
+  }
+  function updateMainViewUrl(view, historyMethod) {
+    const nextView = view === "loans" && !loansEnabled ? "library" : view;
+    const currentUrl = new URL(window.location.href);
+    const nextUrl = new URL(mainRoutes[nextView].path, appRoot);
+    if (
+      historyMethod === "replaceState" ||
+      nextUrl.pathname === currentUrl.pathname
+    ) {
+      nextUrl.search = currentUrl.search;
+      nextUrl.hash = currentUrl.hash;
+      if (nextUrl.searchParams.has("_update"))
+        nextUrl.searchParams.delete("_update");
+    }
+    if (nextUrl.href !== currentUrl.href)
+      window.history[historyMethod](null, "", nextUrl.href);
+    return nextView;
+  }
+  function setMainView(view, historyMethod = "pushState") {
+    renderMainView(updateMainViewUrl(view, historyMethod));
+  }
+  function renderMainView(view = mainView) {
     const previousView = mainView;
     mainView = view;
     if (
@@ -2055,18 +2076,15 @@
       appUpdateFeedback.textContent = "";
       $("header-meta").hidden = !libraryConnected;
     }
-    try {
-      localStorage.setItem("annas-annals-main-view", view);
-    } catch {}
     $("scan-view").hidden = view !== "scan";
     $("library").hidden = view !== "library";
     $("loans-view").hidden = view !== "loans";
     $("settings-dialog").hidden = view !== "settings";
-    for (const name of ["scan", "library", "loans", "settings"])
-      $(name === "settings" ? "settings-open" : "mode-" + name).setAttribute(
-        "aria-pressed",
-        String(name === view),
-      );
+    for (const [name, route] of Object.entries(mainRoutes)) {
+      const link = $(route.link);
+      if (name === view) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
     const navigation = $("mode-toggle");
     navigation.removeAttribute("data-initializing");
     if (!navigation.classList.contains("navigation-ready")) {
@@ -2076,7 +2094,7 @@
         ),
       );
     }
-    if (view !== "scan") {
+    if (view !== "scan" || !libraryConnected) {
       resetOwnershipCheck();
       checkScanner.stop?.().catch(() => {});
       setCameraPermissionHelp();
@@ -2097,9 +2115,24 @@
     if (view !== previousView) window.scrollTo?.(0, 0);
     document.documentElement?.removeAttribute("data-app-loading");
   }
-  $("mode-scan").addEventListener("click", () => setMainView("scan"));
-  $("mode-library").addEventListener("click", () => setMainView("library"));
-  $("mode-loans").addEventListener("click", () => setMainView("loans"));
+  for (const [view, route] of Object.entries(mainRoutes)) {
+    $(route.link).addEventListener("click", (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      event.preventDefault();
+      setMainView(view);
+    });
+  }
+  window.addEventListener("popstate", () => {
+    setMainView(viewFromUrl() || "library", "replaceState");
+  });
 
   // ISBN checks and scanner controls
   const previewIsbn = $("check-preview-isbn");
@@ -3155,24 +3188,27 @@
     }
   }
   async function restoreSession() {
+    const session = rememberedSheet ? readSavedSession() : null;
+    const restorable =
+      session?.token &&
+      Number.isFinite(session.expiresAt) &&
+      session.expiresAt > Date.now() + 30000;
+    const view =
+      viewFromUrl() || (restorable && compactLayout?.matches ? "scan" : "library");
+    mainView = updateMainViewUrl(view, "replaceState");
     if (!rememberedSheet) {
-      showDisconnectedLibrary();
+      showDisconnectedView();
       return;
     }
-    const session = readSavedSession();
     if (session?.token && session.expiresAt <= Date.now()) {
       clearSession({ expired: true });
       return;
     }
-    if (
-      !session?.token ||
-      !Number.isFinite(session.expiresAt) ||
-      session.expiresAt <= Date.now() + 30000
-    ) {
+    if (!restorable) {
       try {
         localStorage.removeItem(sessionKey);
       } catch {}
-      showDisconnectedLibrary();
+      showDisconnectedView();
       return;
     }
     activateSession(session);
@@ -3285,7 +3321,6 @@
     else connect("create", name);
   });
   $("new-library").addEventListener("click", requestNewLibrary);
-  $("settings-open").addEventListener("click", () => setMainView("settings"));
   $("remember-google-account").addEventListener("change", () => {
     try {
       if ($("remember-google-account").checked) {
@@ -3304,6 +3339,7 @@
   $("disconnect").addEventListener("click", () => {
     rememberSheet("");
     clearSession();
+    setMainView("library");
   });
   $("expire-session").addEventListener("click", () => expireSession(token));
   window.addEventListener("storage", (event) => {

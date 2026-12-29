@@ -2,7 +2,7 @@
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-python3 -m http.server 8000 &
+python3 scripts/serve.py &
 SERVER_PID=$!
 
 trap 'kill "$SERVER_PID" 2>/dev/null' EXIT

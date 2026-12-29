@@ -9,13 +9,20 @@ function storage(initial = {}) { const data = new Map(Object.entries(initial)); 
 async function openWindow(shared, responseStatus = 200, mobile = false, editable = true, { tabStorage = storage(), permissionReady, now = Date.now, refreshDelay = queueMicrotask, standalone = false, navigatorStandalone = false, userAgent = '', cameraPermissions, accountEmail, google, gapi, bookRows = [], invalidSheet, visualViewport, catalogHeaders = headers, createdSheet = 'created-sheet', createdTitle = 'New library', catalogGate, assetGate, loanSheetFor = () => false, displaySheet, locationHref = 'https://example.com/annals/?view=library' } = {}) {
   const elements = {}, handlers = {}, requests = [], scanners = [], timers = [], created = [], blobs = [], historyCalls = [];
   const document = { getElementById: id => el(id), createElement: tag => { const link = { tagName: tag, textContent: '', href: '', download: '', setAttribute() {}, addEventListener() {}, append() {}, click() { link.clicked = true; } }; created.push(link); return link; }, addEventListener: (type, fn) => { handlers['document:' + type] = fn; } };
-  const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
+  const el = id => elements[id] ||= { hidden: false, value: '', textContent: '', children: [], classList: { values: new Set(), toggle(name, force) { if (force) this.values.add(name); else this.values.delete(name); }, remove(name) { this.values.delete(name); }, add(name) { this.values.add(name); }, contains(name) { return this.values.has(name); } }, addEventListener(type, fn) { handlers[id + ':' + type] = type === 'click'
+    ? (event = { button: 0, preventDefault() {} }) => fn(event)
+    : fn; }, style: { setProperty(name, value) { this[name] = value; } }, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }, replaceChildren(...children) { this.children = []; this.append(...children); } };
   installTemplates(el);
   document.documentElement = el('html');
   document.documentElement.setAttribute('data-app-loading', '');
   el('check-result').hidden = true;
   let navigatedTo;
-  const window = { removeEventListener() {}, LIBRARY_CONFIG: {}, innerHeight: 874, location: { href: locationHref, replace: value => { navigatedTo = value; } }, history: { replaceState: (...args) => { historyCalls.push(args); } }, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
+  const location = { href: locationHref, replace: value => { navigatedTo = value; } };
+  const history = {
+    pushState: (_state, _title, href) => { location.href = href; },
+    replaceState: (...args) => { historyCalls.push(args); location.href = args[2]; }
+  };
+  const window = { removeEventListener() {}, LIBRARY_CONFIG: {}, innerHeight: 874, location, history, navigator: {}, matchMedia: query => ({ matches: query === '(display-mode: standalone)' ? standalone : mobile }), addEventListener: (type, fn) => { handlers['window:' + type] = fn; } };
   window.visualViewport = visualViewport;
   window.navigator.standalone = navigatorStandalone;
   window.navigator.userAgent = userAgent;
@@ -100,13 +107,12 @@ test('Loans restores its tab snapshot before the fresh catalog finishes loading'
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const tabStorage = storage();
   await openWindow(shared, 200, false, true, { tabStorage });
-  shared.setItem('annas-annals-main-view', 'loans');
   const savedLoan = { id: 'loan-1', bookId: 'copy-1', borrower: 'Reader', checkedOutAt: '2026-12-01T12:00:00Z', dueOn: '', returnedAt: '', titleAtCheckout: 'Book', overdue: false };
   tabStorage.setItem('annas-annals-loans-snapshot', JSON.stringify({
     sheetId: 'sheet', metadata: { sheetId: 42, timeZone: 'UTC' },
     data: { exists: true, loans: [savedLoan], issues: [], blockedBookIds: [], timeZone: 'UTC' }
   }));
-  const view = await openWindow(shared, 200, false, true, { tabStorage, refreshDelay() {} });
+  const view = await openWindow(shared, 200, false, true, { tabStorage, locationHref: 'https://example.com/annals/loans', refreshDelay() {} });
   const firstConnected = view.lending.states.find(state => state.connected);
   assert.equal(firstConnected.data.loans[0].borrower, 'Reader');
   assert.equal(firstConnected.data.byBook.get('copy-1')[0].id, 'loan-1');
@@ -129,7 +135,10 @@ test('the Loans setting hides lending, persists across reloads, and never writes
   assert.equal(view.el('loans-view').hidden, true);
   assert.equal(view.el('library').hidden, false);
   assert.equal(view.lending.reads.length, 0);
-  const reloaded = await openWindow(shared);
+  const reloaded = await openWindow(shared, 200, false, true, {
+    locationHref: 'https://example.com/annals/loans'
+  });
+  assert.equal(reloaded.window.location.href, 'https://example.com/annals/library');
   assert.equal(reloaded.el('show-loans').checked, false);
   assert.equal(reloaded.el('mode-loans').hidden, true);
   const reloadRequests = reloaded.requests.length;
@@ -168,7 +177,7 @@ test('a late lending read is discarded when the library disconnects', async () =
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(view.lending.state.connected, false);
   assert.equal(view.lending.state.data, null);
-  assert.equal(view.el('loans-view').hidden, true);
+  assert.equal(view.el('loans-view').hidden, false);
 });
 test('the iPhone Scan tab shows camera help according to the current permission', async () => {
   assert.ok(hasPageElement('#check-stage > #camera-permission-panel[hidden] + #camera-permission-close[hidden]'));
@@ -833,7 +842,7 @@ test('desktop reload keeps editor controls in place while access is verified onc
 
   let finishPermission;
   const permissionReady = new Promise(resolve => { finishPermission = resolve; });
-  const view = await openWindow(shared, 200, false, true, { tabStorage, permissionReady });
+  const view = await openWindow(shared, 200, false, true, { tabStorage, permissionReady, locationHref: first.window.location.href });
   assert.equal(view.el('settings-dialog').hidden, false);
   assert.equal(view.el('add').hidden, false);
   assert.equal(view.el('add').disabled, true);
@@ -971,7 +980,7 @@ test('Disconnect can forget the Sheet after Google authorization expires', async
   }
 });
 
-test('token expiry returns to Library and closes the open editor', async () => {
+test('token expiry preserves Check and closes the open editor', async () => {
   let now = 1000000;
   const expiresAt = now + 120000;
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt }) });
@@ -987,8 +996,8 @@ test('token expiry returns to Library and closes the open editor', async () => {
   now = expiresAt;
   expiry();
   assert.equal(editor.open, false);
-  assert.equal(view.el('scan-view').hidden, true);
-  assert.equal(view.el('library').hidden, false);
+  assert.equal(view.el('scan-view').hidden, false);
+  assert.equal(view.el('library').hidden, true);
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('header-meta').hidden, true);
   assert.equal(view.el('signin-title').textContent, 'Reconnect to My library');
@@ -999,7 +1008,7 @@ test('token expiry returns to Library and closes the open editor', async () => {
   assert.equal(shared.getItem(sessionKey), null);
   assert.equal(tabStorage.getItem('annas-annals-catalog-snapshot'), null);
 
-  view.handlers['signin:click']();
+  view.handlers['scan-start:click']();
   await authorize({ access_token: 'new-token', expires_in: 120 });
   assert.equal(view.el('connect').hidden, true);
   assert.equal(view.el('connect-status').hidden, true);
@@ -1013,7 +1022,7 @@ test('returning to the app checks expiry even if the timer has not run', async (
   view.handlers['settings-open:click']();
   now += 120001;
   view.handlers['document:visibilitychange']();
-  assert.equal(view.el('settings-dialog').hidden, true);
+  assert.equal(view.el('settings-dialog').hidden, false);
   assert.equal(view.el('connect').hidden, false);
 });
 
@@ -1027,7 +1036,7 @@ test('a Google authorization rejection returns to reconnect during a pull refres
   view.handlers['window:touchstart']({ target: {}, touches: [touch(100)] });
   view.handlers['window:touchmove']({ touches: [touch(500)], cancelable: true, preventDefault() {} });
   await view.handlers['window:touchend']({ changedTouches: [touch(500)] });
-  assert.equal(view.el('settings-dialog').hidden, true);
+  assert.equal(view.el('settings-dialog').hidden, false);
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('status').textContent, '');
   assert.equal(shared.getItem(sheetKey), 'sheet');
@@ -1072,7 +1081,7 @@ test('disconnected navigation defaults to Library with a disabled search', async
   const shared = storage({ 'annas-annals-main-view': 'scan' });
   const view = await openWindow(shared, 200, true);
   assert.equal(view.el('mode-toggle').hidden, false);
-  assert.equal(view.el('mode-library').attributes['aria-pressed'], 'true');
+  assert.equal(view.el('mode-library').attributes['aria-current'], 'page');
   assert.equal(view.el('library').hidden, false);
   assert.equal(view.el('connect').hidden, false);
   assert.equal(view.el('search').disabled, true);
@@ -1185,16 +1194,52 @@ test('settings is a view and switching back restores the library', async () => {
   assert.equal(view.el('library').hidden, false);
 });
 
-test('the selected main view is restored when the page is reopened', async () => {
+test('each tab restores its own section when reloaded', async () => {
   const shared = storage({ [sheetKey]: 'sheet', [sessionKey]: JSON.stringify({ token: 'token', expiresAt: Date.now() + 120000 }) });
   const first = await openWindow(shared, 200, true);
   first.handlers['mode-library:click']();
-  const second = await openWindow(shared, 200, true);
-  assert.equal(second.el('library').hidden, false);
-  assert.equal(second.el('scan-view').hidden, true);
-  second.handlers['settings-open:click']();
-  const third = await openWindow(shared, 200, true);
-  assert.equal(third.el('settings-dialog').hidden, false);
+  const second = await openWindow(shared, 200, true, true, {
+    locationHref: 'https://example.com/annals/settings'
+  });
+  const reload = tab => openWindow(shared, 200, true, true, { locationHref: tab.window.location.href });
+  assert.equal(first.window.location.href, 'https://example.com/annals/library');
+  assert.equal((await reload(first)).el('library').hidden, false);
+  assert.equal((await reload(second)).el('settings-dialog').hidden, false);
+});
+
+test('section links preserve native modified clicks and follow browser history', async () => {
+  for (const [id, path] of [
+    ['mode-scan', 'check'],
+    ['mode-library', 'library'],
+    ['mode-loans', 'loans'],
+    ['settings-open', 'settings']
+  ]) {
+    assert.ok(hasPageElement(`#mode-toggle a#${id}[href="${path}"]`));
+  }
+  const view = await openWindow(storage(), 200, false, true, {
+    locationHref: 'https://example.com/annals/settings'
+  });
+  assert.equal(view.el('settings-dialog').hidden, false, 'direct links open without a Google session');
+  for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
+    view.handlers['mode-scan:click']({
+      button: 0, ...modifiers,
+      preventDefault() { assert.fail('let the browser handle the click'); }
+    });
+    assert.equal(view.window.location.href, 'https://example.com/annals/settings');
+    assert.equal(view.el('settings-dialog').hidden, false);
+  }
+  let handled = false;
+  view.handlers['mode-scan:click']({ button: 0, preventDefault() { handled = true; } });
+  assert.equal(handled, true);
+  assert.equal(view.window.location.href, 'https://example.com/annals/check');
+  assert.equal(view.el('scan-view').hidden, false);
+  assert.equal(view.el('mode-scan').attributes['aria-current'], 'page');
+  for (const [path, section] of [['settings', 'settings-dialog'], ['check', 'scan-view']]) {
+    view.window.location.href = 'https://example.com/annals/' + path;
+    view.handlers['window:popstate']();
+    assert.equal(view.el(section).hidden, false);
+  }
+  assert.equal(view.historyCalls.length, 0, 'history traversal keeps canonical URLs');
 });
 
 test('the new library dialog tracks the visible viewport while it is open', async () => {
@@ -1242,7 +1287,7 @@ test('update app removes a legacy service worker and reloads the same URL', asyn
   assert.equal(unregistered, true, 'the removed worker is unregistered');
   assert.equal(view.el('app-update-feedback').textContent, 'Reloading app…');
   const url = new URL(view.navigatedTo());
-  assert.equal(url.pathname, '/annals/'); assert.equal(url.searchParams.get('view'), 'library');
+  assert.equal(url.pathname, '/annals/settings');
   assert.ok(url.searchParams.has('_update'));
 });
 
@@ -1286,7 +1331,7 @@ test('Update app warms the new HTML, stylesheet and script URLs before navigatio
   assert.equal(view.navigatedTo(), undefined, 'current app remains visible while the downloads complete');
   assert.equal(view.el('settings-dialog').hidden, false);
   assert.deepEqual(view.requests.map(request => request.url), [
-    'https://example.com/annals/?view=library&_update=123456',
+    'https://example.com/annals/settings?_update=123456',
     'https://example.com/annals/assets/css/style.css?v=123456',
     'https://example.com/annals/assets/js/app.js?v=123456'
   ]);
@@ -1590,10 +1635,10 @@ test('the page ships a CSP and loads the scanner from the same origin', () => {
 
 test('the update reload parameter is removed from the address bar', async () => {
   const view = await openWindow(storage(), 200, false, true, {
-    locationHref: 'https://example.com/annals/?view=library&_update=123456'
+    locationHref: 'https://example.com/annals/library?view=library&_update=123456'
   });
   assert.equal(view.historyCalls.length, 1);
-  assert.equal(view.historyCalls[0][2], 'https://example.com/annals/?view=library');
+  assert.equal(view.historyCalls[0][2], 'https://example.com/annals/library?view=library');
 });
 
 test('the editor clears the photo input after a selection', async () => {
